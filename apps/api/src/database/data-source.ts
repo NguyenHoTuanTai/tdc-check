@@ -7,6 +7,8 @@ import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { SystemSetting } from '../settings/entities/system-setting.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { Appeal } from '../appeals/appeal.entity';
+import { HonorFile } from '../honor-templates/honor-file.entity';
+import { HonorTemplate } from '../honor-templates/honor-template.entity';
 import { Event } from '../events/entities/event.entity';
 import { EventQrToken } from '../events/entities/event-qr-token.entity';
 import { EventFacultyView } from '../events/entities/event-faculty-view.entity';
@@ -34,16 +36,18 @@ import { EventFacultyViewMode1793502499621 } from './migrations/1793502499621-ev
 import { AddAttendance1793600000000 } from './migrations/1793600000000-add-attendance';
 import { AddAppeals1793700000000 } from './migrations/1793700000000-add-appeals';
 import { StudentProfileLock1793900000000 } from './migrations/1793900000000-student-profile-lock';
+import { AddHonorTemplates1794800000000 } from './migrations/1794800000000-add-honor-templates';
 
 export const ENTITIES = [
   Unit, AdminUser, RefreshToken, SystemSetting, AuditLog, Event, EventQrToken, EventFacultyView,
   Device, Student, StudentDevice, Attendance, AttendanceFlag, AttendanceEdit, AttendanceJob, EventCounter, EventCodeFailure, Appeal,
   AcademicYear, ActivityCategory, ActivityCodeSequence, Activity, ActivityLink, ActivityCoUnit, ActivityEvent, ActivityVersion,
-  WorkflowAction, Comment, Notification,
+  WorkflowAction, Comment, Notification, HonorFile, HonorTemplate,
 ];
 export const MIGRATIONS = [
   InitSchema1793495899423, AddEvents1793500640024, AddEventFacultyView1793501916085, EventFacultyViewMode1793502499621,
   AddAttendance1793600000000, AddAppeals1793700000000, AddActivities1793800000000, StudentProfileLock1793900000000,
+  AddHonorTemplates1794800000000,
 ];
 
 export function buildDbOptions(env: AppEnv): DataSourceOptions {
