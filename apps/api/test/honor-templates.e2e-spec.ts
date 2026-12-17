@@ -53,7 +53,13 @@ describe('Mau thiet ke vinh danh dung chung', () => {
     });
 
     it('dung toa do chu ky tieu chuan khi box cu thieu chieu cao', async () => {
+      const defaultBox = await as(app, admin).post(url).send(body({
+        name: 'Mẫu chữ ký tọa độ mặc định',
+        config: config({ signature: { enabled: false, box: { x: 0.25, y: 0.89, w: 0.5, h: 0.07 } } }),
+      })).expect(201);
+      expect(defaultBox.body.config.signature.box.h).toBe(0.07);
       const response = await as(app, admin).post(url).send(body({
+        name: 'Mẫu chữ ký thiếu tọa độ',
         config: config({ signature: { enabled: false, box: { x: 0.25, y: 0.89, w: 0.5, h: null } } }),
       })).expect(201);
       expect(response.body.config.signature.box).toMatchObject({ x: 0.25, y: 0.89, w: 0.5, h: 0.07 });

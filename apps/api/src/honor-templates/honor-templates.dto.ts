@@ -27,7 +27,9 @@ function normalizeSignatureBox(value: unknown): { x: number; y: number; w: numbe
   const coord = (key: string, fallback: number, min: number, max: number) => {
     const raw = input[key];
     const number = typeof raw === 'number' ? raw : Number.NaN;
-    return Number.isFinite(number) ? Math.min(Math.max(number, min), max) : fallback;
+    if (!Number.isFinite(number)) return fallback;
+    const clamped = Math.min(Math.max(number, min), max);
+    return Math.round(clamped * 10_000) / 10_000;
   };
   const x = coord('x', 0.25, 0, 0.95);
   const y = coord('y', 0.89, 0, 0.95);
@@ -105,7 +107,8 @@ export class SignatureDto {
   @IsOptional() @Transform(optionalLine) @IsString() @Length(1, 100) signerName?: string;
   @IsOptional() @Transform(optionalLine) @IsString() @Length(1, 100) signerTitle?: string;
   @Transform(({ value }) => Object.assign(new BoxDto(), normalizeSignatureBox(value)))
-  @IsObject() @ValidateNested() @Type(() => BoxDto) box: BoxDto;
+  @IsObject() @ValidateNested() @Type(() => BoxDto)
+  box: BoxDto = Object.assign(new BoxDto(), normalizeSignatureBox(undefined));
 }
 
 export class TemplateConfigDto {
