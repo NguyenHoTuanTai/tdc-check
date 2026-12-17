@@ -31,7 +31,14 @@ export function configureApp(app: INestApplication, env: AppEnv): void {
       forbidNonWhitelisted: true,
       transform: true,
       exceptionFactory: (errors: ValidationError[]) => {
-        const details = errors.flatMap((e) => Object.values(e.constraints ?? {}).map((m) => ({ field: e.property, message: m })));
+        const flatten = (items: ValidationError[], parent = ''): Array<{ field: string; message: string }> => items.flatMap((e) => {
+          const field = parent ? `${parent}.${e.property}` : e.property;
+          return [
+            ...Object.values(e.constraints ?? {}).map((message) => ({ field, message })),
+            ...flatten(e.children ?? [], field),
+          ];
+        });
+        const details = flatten(errors);
         return new BadRequestException({
           statusCode: 400,
           code: 'VALIDATION_ERROR',

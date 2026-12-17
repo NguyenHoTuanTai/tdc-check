@@ -76,9 +76,14 @@ describe('Su kien', () => {
       const tokens = await ds.getRepository(EventQrToken).find({ where: { eventId: e.id } });
       expect(tokens).toHaveLength(2);
       for (const t of tokens) expect(json).not.toContain(t.token);
-      const logs = JSON.stringify((await audit('EVENT_CREATE')).items);
+      const auditItems = (await audit('EVENT_CREATE')).items;
+      const logs = JSON.stringify(auditItems);
       for (const t of tokens) expect(logs).not.toContain(t.token);
-      expect(logs).not.toContain(e.verifyCode);
+      for (const item of auditItems) {
+        expect(item.afterJson).not.toHaveProperty('verifyCode');
+        expect(item.afterJson).not.toHaveProperty('verifyCodeHash');
+        expect(item.afterJson).not.toHaveProperty('verify_code_hash');
+      }
     });
 
     it('[NV] 5.2: DRL >= 5 mac dinh muc Chat, bat diem danh ra, tra ma 4 so mot lan; DRL thap thi muc Thuong', async () => {

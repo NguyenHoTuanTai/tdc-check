@@ -52,6 +52,13 @@ describe('Mau thiet ke vinh danh dung chung', () => {
       expect(await audit(t.id)).toEqual(['HONOR_TEMPLATE_CREATE']);
     });
 
+    it('dung toa do chu ky tieu chuan khi box cu thieu chieu cao', async () => {
+      const response = await as(app, admin).post(url).send(body({
+        config: config({ signature: { enabled: false, box: { x: 0.25, y: 0.89, w: 0.5, h: null } } }),
+      })).expect(201);
+      expect(response.body.config.signature.box).toMatchObject({ x: 0.25, y: 0.89, w: 0.5, h: 0.07 });
+    });
+
     it('sua ten, trang thai, cau hinh: 200 va ghi audit; trung ten 409', async () => {
       const t = await create();
       await create({ name: 'Banner 16:9', type: 'BANNER', layout: 'LANDSCAPE_16_9' });

@@ -144,7 +144,7 @@ describe('Diem danh cong khai - ra va ma 4 so', () => {
       expect((await att(attendance.id)).checkoutAt).toBeNull();
       expect((await att(attendance.id)).codeLockedUntil).not.toBeNull();
       // het han khoa (gia lap bang cach lui moc thoi gian)
-      await w.ds.query('UPDATE attendances SET code_locked_until = NOW() - INTERVAL 1 MINUTE WHERE id = ?', [attendance.id]);
+      await w.ds.query('UPDATE attendances SET code_locked_until = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE id = ?', [attendance.id]);
       await out(cookie, body(ev.outToken!, { verifyCode: ev.verifyCode })).expect(201);
     });
 
@@ -153,7 +153,7 @@ describe('Diem danh cong khai - ra va ma 4 so', () => {
       const { cookie, attendance } = await checkinAs(w, ev.token);
       const wrong = wrongCode(ev.verifyCode!);
       for (let i = 0; i < 5; i++) await out(cookie, body(ev.outToken!, { verifyCode: wrong })).expect(400);
-      await w.ds.query('UPDATE attendances SET code_locked_until = NOW() - INTERVAL 1 MINUTE WHERE id = ?', [attendance.id]);
+      await w.ds.query('UPDATE attendances SET code_locked_until = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE id = ?', [attendance.id]);
       const again = await out(cookie, body(ev.outToken!, { verifyCode: wrong })).expect(400);
       expect(again.body.attemptsLeft).toBe(4);
       expect((await att(attendance.id)).codeLockedUntil).toBeNull();
@@ -185,13 +185,13 @@ describe('Diem danh cong khai - ra va ma 4 so', () => {
     it('[BM] tran chung cua su kien: qua 500 lan sai trong cua so -> moi luot (ke ca ma dung) bi tam dung 429 CODE_ENTRY_PAUSED', async () => {
       const ev = await tight();
       const { cookie, attendance } = await checkinAs(w, ev.token);
-      await w.ds.query('INSERT INTO event_code_failures (event_id, window_started_at, fail_count) VALUES (?, NOW(3), 500)', [ev.id]);
+      await w.ds.query('INSERT INTO event_code_failures (event_id, window_started_at, fail_count) VALUES (?, UTC_TIMESTAMP(3), 500)', [ev.id]);
       const res = await out(cookie, body(ev.outToken!, { verifyCode: ev.verifyCode })).expect(429);
       expect(res.body.code).toBe('CODE_ENTRY_PAUSED');
       expect((await att(attendance.id)).checkoutAt).toBeNull();
       expect((await att(attendance.id)).codeFailCount).toBe(0); // chua tieu phieu
       // het cua so thi nhan lai
-      await w.ds.query('UPDATE event_code_failures SET window_started_at = NOW(3) - INTERVAL 11 MINUTE');
+      await w.ds.query('UPDATE event_code_failures SET window_started_at = UTC_TIMESTAMP(3) - INTERVAL 11 MINUTE');
       await out(cookie, body(ev.outToken!, { verifyCode: ev.verifyCode })).expect(201);
     });
 
@@ -203,7 +203,7 @@ describe('Diem danh cong khai - ra va ma 4 so', () => {
       await out(a.cookie, body(ev.outToken!, { verifyCode: wrong })).expect(400);
       await out(b.cookie, body(ev.outToken!, { verifyCode: wrong })).expect(400);
       expect((await w.ds.query('SELECT fail_count AS n FROM event_code_failures'))[0].n).toBe(2);
-      await w.ds.query('UPDATE event_code_failures SET window_started_at = NOW(3) - INTERVAL 11 MINUTE');
+      await w.ds.query('UPDATE event_code_failures SET window_started_at = UTC_TIMESTAMP(3) - INTERVAL 11 MINUTE');
       await out(a.cookie, body(ev.outToken!, { verifyCode: wrong })).expect(400);
       expect((await w.ds.query('SELECT fail_count AS n FROM event_code_failures'))[0].n).toBe(1);
     });
