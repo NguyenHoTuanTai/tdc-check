@@ -38,6 +38,8 @@ const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m
 const Students = lazy(() => import('./pages/Students').then((m) => ({ default: m.Students })));
 const Units = lazy(() => import('./pages/Units').then((m) => ({ default: m.Units })));
 const Users = lazy(() => import('./pages/Users').then((m) => ({ default: m.Users })));
+const HonorStudio = lazy(() => import('./pages/HonorStudio').then((m) => ({ default: m.HonorStudio })));
+const HonorTemplates = lazy(() => import('./pages/HonorTemplates').then((m) => ({ default: m.HonorTemplates })));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -70,6 +72,9 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/sinh-vien" element={<Students />} />
             <Route path="/bao-cao" element={<Reports />} />
             <Route element={<RequireAdmin />}>
+              <Route path="/tuyen-duong/mau-vinh-danh" element={<HonorTemplates />} />
+              <Route path="/tuyen-duong/vinh-danh" element={<HonorStudio />} />
+              <Route path="/vinh-danh" element={<Navigate to="/tuyen-duong/vinh-danh" replace />} />
               <Route path="/tai-khoan" element={<Users />} />
               <Route path="/don-vi" element={<Units />} />
               <Route path="/cau-hinh" element={<Settings />} />

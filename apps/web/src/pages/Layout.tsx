@@ -79,6 +79,9 @@ export function Layout() {
             <NavLink to="/nam-hoc">Năm học và lĩnh vực</NavLink>
             <NavLink to="/cau-hinh">Cấu hình</NavLink>
             <NavLink to="/nhat-ky">Nhật ký</NavLink>
+            <div className="group">Khen thưởng</div>
+            <NavLink to="/tuyen-duong/mau-vinh-danh">Mẫu vinh danh</NavLink>
+            <NavLink to="/tuyen-duong/vinh-danh">Studio vinh danh</NavLink>
           </>
         )}
         <div className="group">Tài khoản</div>

@@ -33,6 +33,7 @@ describe('Honor publications', () => {
 
   it('creates an audited publication, returns a valid PDF, and stores the accurate student snapshot', async () => {
     const made = await as(app, admin).post(templateUrl).send(template).expect(201);
+    expect(made.body.config.signature.box).toMatchObject({ x: 0.25, y: 0.89, w: 0.5, h: 0.07 });
     await request(app.getHttpServer()).patch('/api/honor-student-profiles/2212345678').set('Authorization', `Bearer ${admin.token}`)
       .field('className', 'CNTT22A').attach('photo', PNG, { filename: 'portrait.png', contentType: 'image/png' }).expect(200);
     const input = { templateId: made.body.id, academicYear: '2025-2026', awardTitle: 'Sinh viên 5 tốt', students: [{ mssv: '2212345678' }] };

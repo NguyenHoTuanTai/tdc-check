@@ -106,9 +106,10 @@ export class SignatureDto {
   @IsOptional() @Transform(optionalLine) @IsString() @Length(1, 100) label?: string;
   @IsOptional() @Transform(optionalLine) @IsString() @Length(1, 100) signerName?: string;
   @IsOptional() @Transform(optionalLine) @IsString() @Length(1, 100) signerTitle?: string;
+  @Maybe()
   @Transform(({ value }) => Object.assign(new BoxDto(), normalizeSignatureBox(value)))
   @IsObject() @ValidateNested() @Type(() => BoxDto)
-  box: BoxDto = Object.assign(new BoxDto(), normalizeSignatureBox(undefined));
+  box?: BoxDto;
 }
 
 export class TemplateConfigDto {
