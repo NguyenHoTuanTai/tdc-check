@@ -55,14 +55,14 @@ export function fitCanvasText(ctx: CanvasRenderingContext2D, value: string, box:
   const maxLines = Math.max(1, box.maxLines ?? 8);
   const initial = Math.max(8, ((box.fontSize ?? 4) / 100) * pageHeight);
   for (let size = initial; size >= 8; size *= 0.92) {
-    ctx.font = `${box.bold ? '700' : '400'} ${size}px OpenSans, sans-serif`;
+    ctx.font = `${box.bold ? '700' : '400'} ${size}px \"Open Sans\", sans-serif`;
     const wrapped = wrapCanvasText(ctx, value, width);
     const lineHeight = size * 1.2;
     const rows = Math.max(1, Math.min(maxLines, Math.floor(height / lineHeight)));
     if (wrapped.length <= rows) return { lines: wrapped, fontSize: size, lineHeight };
   }
   const size = 8;
-  ctx.font = `400 ${size}px OpenSans, sans-serif`;
+  ctx.font = `400 ${size}px \"Open Sans\", sans-serif`;
   const lineHeight = size * 1.2;
   const rows = Math.max(1, Math.min(maxLines, Math.floor(height / lineHeight)));
   const lines = wrapCanvasText(ctx, value, width);
@@ -106,7 +106,7 @@ function drawText(ctx: CanvasRenderingContext2D, value: string, box: CanvasBox |
   const fit = fitCanvasText(ctx, value, { ...box, bold: bold || box.bold }, width, height);
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, box.w * width, box.h * height); ctx.clip();
-  ctx.font = `${bold || box.bold ? '700' : '400'} ${fit.fontSize}px OpenSans, sans-serif`;
+  ctx.font = `${bold || box.bold ? '700' : '400'} ${fit.fontSize}px \"Open Sans\", sans-serif`;
   ctx.fillStyle = box.color ?? fallbackColor;
   ctx.textAlign = box.align ?? 'left'; ctx.textBaseline = 'top';
   const tx = box.align === 'center' ? x + box.w * width / 2 : box.align === 'right' ? x + box.w * width : x;
@@ -136,9 +136,9 @@ function drawDecoration(ctx: CanvasRenderingContext2D, template: HonorCanvasTemp
     ctx.fillStyle=primary;ctx.beginPath();ctx.ellipse(medalX,medalY,medalR*.59,medalR*.59,0,0,Math.PI*2);ctx.fill();
     ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(medalX,medalY,medalR*.18,medalR*.18,0,0,Math.PI*2);ctx.fill();
     ctx.fillStyle=accent;ctx.fillRect(medalX-medalR*.52,medalY+medalR*.68,medalR*.42,medalR*.9);ctx.fillRect(medalX+medalR*.1,medalY+medalR*.68,medalR*.42,medalR*.9);
-    ctx.font = `700 ${Math.max(22,height*.032)}px OpenSans, sans-serif`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.max(22,height*.032)}px \"Open Sans\", sans-serif`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('VINH DANH', width * .49, height * .084, width * .58);
-    ctx.font=`400 ${Math.max(10,height*.012)}px OpenSans, sans-serif`;ctx.fillStyle='#f2d890';ctx.fillText('GHI NHẬN THÀNH TÍCH XUẤT SẮC',width*.49,height*.119,width*.58);
+    ctx.font=`400 ${Math.max(10,height*.012)}px \"Open Sans\", sans-serif`;ctx.fillStyle='#f2d890';ctx.fillText('GHI NHẬN THÀNH TÍCH XUẤT SẮC',width*.49,height*.119,width*.58);
     ctx.fillStyle=accent;ctx.fillRect(width*.25,height*.375,width*.5,height*.002);
     ctx.beginPath();ctx.ellipse(width*.25,height*.376,width*.006,height*.006,0,0,Math.PI*2);ctx.fill();
     ctx.beginPath();ctx.ellipse(width*.75,height*.376,width*.006,height*.006,0,0,Math.PI*2);ctx.fill();
@@ -179,13 +179,34 @@ function drawPhoto(ctx: CanvasRenderingContext2D, box: CanvasBox | undefined, wi
   ctx.restore();
 }
 
+
+function drawRibbon(ctx:CanvasRenderingContext2D, box:CanvasBox, width:number, height:number, primary:string, accent:string) {
+  const x=box.x*width, y=box.y*height, w=box.w*width, h=box.h*height;
+  const unit=Math.min(width,height)/1080, ext=44*unit, tail=52*unit, off=16*unit;
+  const left=x-ext, right=x+w+ext;
+  ctx.save();
+  ctx.shadowColor='rgba(0,0,0,.22)'; ctx.shadowBlur=8*unit; ctx.shadowOffsetY=6*unit;
+  ctx.fillStyle=primary;
+  ctx.beginPath(); ctx.moveTo(left-tail,y+off); ctx.lineTo(left+24*unit,y+off); ctx.lineTo(left+24*unit,y+h+off); ctx.lineTo(left-tail,y+h+off); ctx.lineTo(left-tail+30*unit,y+h/2+off); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(right+tail,y+off); ctx.lineTo(right-24*unit,y+off); ctx.lineTo(right-24*unit,y+h+off); ctx.lineTo(right+tail,y+h+off); ctx.lineTo(right+tail-30*unit,y+h/2+off); ctx.closePath(); ctx.fill();
+  ctx.shadowColor='transparent'; ctx.fillStyle=accent;
+  ctx.fillRect(left,y,w+2*ext,h); ctx.strokeStyle='#fff2c6'; ctx.lineWidth=Math.max(2,2.5*unit); ctx.strokeRect(left+8*unit,y+8*unit,w+2*ext-16*unit,h-16*unit);
+  ctx.restore();
+}
+
 function drawStudent(ctx: CanvasRenderingContext2D, template: HonorCanvasTemplate, student: HonorCanvasStudent, width: number, height: number, photo?: CanvasImageSource) {
   const f = template.config.fields;
   drawPhoto(ctx, f.studentPhoto, width, height, photo, template.config.colors.accent);
+  if (template.type === 'CERTIFICATE' && f.awardTitle) drawRibbon(ctx, f.awardTitle, width, height, template.config.colors.primary, template.config.colors.accent);
   drawText(ctx, student.awardTitle, f.awardTitle, width, height, template.config.colors.accent, true);
   drawText(ctx, student.fullName, f.fullName, width, height, template.config.colors.text, true);
-  drawText(ctx, student.mssv, f.mssv, width, height, template.config.colors.text);
-  drawText(ctx, student.className, f.className, width, height, template.config.colors.text);
+  if (f.mssv) {
+    drawText(ctx, `MSSV: ${student.mssv}`, f.mssv, width, height, template.config.colors.text);
+    drawText(ctx, `L\u1edbp: ${student.className}`, f.className, width, height, template.config.colors.text);
+  } else {
+    const identity = [student.mssv ? `MSSV: ${student.mssv}` : '', student.className ? `L\u1edbp: ${student.className}` : ''].filter(Boolean).join(' \u00b7 ');
+    drawText(ctx, identity, f.className, width, height, template.config.colors.text);
+  }
   drawText(ctx, student.faculty, f.faculty, width, height, template.config.colors.text);
   drawText(ctx, student.achievementContent, f.achievementContent, width, height, template.config.colors.text);
   drawText(ctx, student.academicYear ?? '', f.academicYear, width, height, template.config.colors.text);
@@ -197,11 +218,11 @@ function drawStudent(ctx: CanvasRenderingContext2D, template: HonorCanvasTemplat
 
 function drawRoster(ctx: CanvasRenderingContext2D, template: HonorCanvasTemplate, students: HonorCanvasStudent[], width: number, height: number) {
   const title = students[0]?.awardTitle ?? 'DANH SÁCH VINH DANH';
-  const year = students[0]?.academicYear ?? '';
+  const year = academicYearLabel(students[0]?.academicYear ?? '');
   ctx.save(); ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.max(36, height * .055)}px OpenSans, sans-serif`;
+  ctx.font = `700 ${Math.max(36, height * .055)}px \"Open Sans\", sans-serif`;
   ctx.fillText(title, width * .5, height * .07, width * .86);
-  ctx.font = `400 ${Math.max(20, height * .024)}px OpenSans, sans-serif`;
+  ctx.font = `400 ${Math.max(20, height * .024)}px \"Open Sans\", sans-serif`;
   if (year) ctx.fillText(year, width * .5, height * .125, width * .86);
   ctx.restore();
   const top = height * .22; const usable = height * .72; const count = Math.max(1, Math.min(students.length, 36));
@@ -210,12 +231,14 @@ function drawRoster(ctx: CanvasRenderingContext2D, template: HonorCanvasTemplate
     const y = top + index * rowHeight;
     if (index % 2 === 0) { ctx.fillStyle = '#f2f5f9'; ctx.fillRect(width * .07, y, width * .86, rowHeight); }
     ctx.fillStyle = template.config.colors.primary; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.min(rowHeight * .36, height * .025)}px OpenSans, sans-serif`;
+    ctx.font = `700 ${Math.min(rowHeight * .36, height * .025)}px \"Open Sans\", sans-serif`;
     ctx.fillText(`${index + 1}. ${student.fullName}`, width * .1, y + rowHeight * .32, width * .55);
-    ctx.font = `400 ${Math.min(rowHeight * .25, height * .018)}px OpenSans, sans-serif`;
+    ctx.font = `400 ${Math.min(rowHeight * .25, height * .018)}px \"Open Sans\", sans-serif`;
     ctx.fillText(`${student.mssv} · ${student.className} · ${student.faculty}`, width * .13, y + rowHeight * .7, width * .75);
   });
 }
+
+function academicYearLabel(value:string) { return value && !value.toLowerCase().startsWith('\u006e\u0103m h\u1ecdc ') ? `\u004e\u0103m h\u1ecdc ${value}` : value; }
 
 export async function renderHonorCanvas(
   ctx: CanvasRenderingContext2D,
@@ -223,13 +246,16 @@ export async function renderHonorCanvas(
   students: HonorCanvasStudent[],
   options: { background?: CanvasImageSource; photos?: Map<string, CanvasImageSource>; logo?: CanvasImageSource } = {},
 ): Promise<void> {
+  if (typeof document !== 'undefined' && document.fonts) {
+    await Promise.all([document.fonts.load('400 16px \"Open Sans\"'), document.fonts.load('700 16px \"Open Sans\"')]);
+  }
   const { width, height } = getHonorCanvasSize(template.layout);
   const canvas = ctx.canvas;
   canvas.width = width; canvas.height = height;
   ctx.fillStyle = '#fbf8ef'; ctx.fillRect(0, 0, width, height);
-  if (options.background) containImage(ctx, options.background, 0, 0, width, height);
-  drawDecoration(ctx, template, width, height);
-  if (options.logo) ctx.drawImage(options.logo, width * .065, height * .065, width * .075, height * .05);
+  if (options.background) coverImage(ctx, options.background, 0, 0, width, height);
+  else drawDecoration(ctx, template, width, height);
+  if (options.logo) containImage(ctx, options.logo, width * .065, height * .065, width * .075, height * .05);
   if (template.type === 'ROSTER_POSTER') drawRoster(ctx, template, students, width, height);
   else if (students[0]) drawStudent(ctx, template, students[0], width, height, options.photos?.get(students[0].mssv));
 }

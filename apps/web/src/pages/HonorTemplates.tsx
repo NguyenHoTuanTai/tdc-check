@@ -3,7 +3,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { api, ApiError, fetchBlobUrl, Page, qs, uploadFile } from '../api';
 import { Pagination } from '../components/Pagination';
 import { ReasonDialog } from '../components/ReasonDialog';
-import { HonorConfig, HonorLayout, HonorPhotoField, HonorTextField, HonorTheme, presetConfig, renderCertificateSvg, SAMPLE, THEMES } from '../honorArt';
+import { HonorConfig, HonorData, HonorLayout, HonorPhotoField, HonorTextField, HonorTheme, presetConfig, SAMPLE, THEMES } from '../honorArt';
+import { getHonorCanvasSize, HonorCanvasStudent, HonorCanvasTemplate, loadHonorImage, renderHonorCanvas } from '../honor/canvas-renderer';
 
 type TType = 'CERTIFICATE' | 'AVATAR_FRAME' | 'BANNER' | 'ROSTER_POSTER';
 type TStatus = 'DRAFT' | 'ACTIVE';
@@ -205,10 +206,7 @@ function TemplateEditor({ initial, onClose }: { initial: Template | null; onClos
     setPhotoUrl(file ? URL.createObjectURL(file) : null);
   }
 
-  const svg = useMemo(
-    () => renderCertificateSvg({ layout, type, config, bgUrl, data: { ...SAMPLE, ...sample, photoUrl } }),
-    [layout, type, config, bgUrl, photoUrl, sample],
-  );
+  const previewData = useMemo(() => ({ ...SAMPLE, ...sample, photoUrl }), [sample, photoUrl]);
   const rows = TEXT_ROWS.filter((r) => config.fields[r.key]);
   const photo = config.fields.studentPhoto;
   const numInput = (value: number, min: string, max: string, onChange: (v: number) => void) => (
@@ -299,7 +297,7 @@ function TemplateEditor({ initial, onClose }: { initial: Template | null; onClos
         </form>
         <div style={{ flex: '0 0 440px', maxWidth: '100%' }}>
           <h3 style={{ marginTop: 0 }}>Xem trước</h3>
-          <div style={{ boxShadow: '0 6px 24px rgba(15,30,60,0.18)', borderRadius: 4, overflow: 'hidden', background: '#fff' }} dangerouslySetInnerHTML={{ __html: svg }} />
+          <HonorTemplateCanvasPreview layout={layout} type={type} config={config} data={previewData} bgUrl={bgUrl} />
           <div className="card" style={{ marginTop: 14 }}>
             <b>Thử với dữ liệu khác</b>
             <label className="field" style={{ marginTop: 10 }}><span>Họ và tên</span><input maxLength={60} value={sample.fullName} onChange={(e) => setSample({ ...sample, fullName: e.target.value })} /></label>
@@ -311,4 +309,27 @@ function TemplateEditor({ initial, onClose }: { initial: Template | null; onClos
       </div>
     </>
   );
+}
+
+
+function HonorTemplateCanvasPreview({layout,type,config,data,bgUrl}:{layout:HonorLayout;type:TType;config:HonorConfig;data:HonorData;bgUrl:string|null}) {
+  const canvasRef=useRef<HTMLCanvasElement>(null);
+  const size=getHonorCanvasSize(layout);
+  useEffect(()=>{
+    let cancelled=false;
+    const student:HonorCanvasStudent={mssv:data.mssv??'SAMPLE',fullName:data.fullName,className:data.className,faculty:data.faculty,awardTitle:data.awardTitle,academicYear:data.academicYear,achievementContent:data.achievementContent};
+    Promise.all([
+      bgUrl?loadHonorImage(bgUrl):Promise.resolve(undefined),
+      data.photoUrl?loadHonorImage(data.photoUrl):Promise.resolve(undefined),
+      loadHonorImage('/brand/cum3logo.png').catch(()=>undefined),
+    ]).then(async([background,photo,logo])=>{
+      if(cancelled||!canvasRef.current)return;
+      const ctx=canvasRef.current.getContext('2d');
+      if(!ctx)return;
+      const template:HonorCanvasTemplate={type,layout,config:config as unknown as HonorCanvasTemplate['config']};
+      await renderHonorCanvas(ctx,template,[student],{background,photos:photo?new Map([[student.mssv,photo]]):undefined,logo});
+    }).catch(()=>{});
+    return()=>{cancelled=true;};
+  },[layout,type,config,data,bgUrl]);
+  return <div className="honor-canvas-wrap" style={{boxShadow:'0 6px 24px rgba(15,30,60,0.18)',borderRadius:4,overflow:'hidden',background:'#fff'}}><canvas ref={canvasRef} width={size.width} height={size.height} aria-label="Xem tr??c m?u vinh danh" style={{display:'block',width:'100%',height:'auto'}}/></div>;
 }

@@ -17,6 +17,7 @@ import { HonorPublication } from './honor-publication.entity';
 import { sniffImageMime } from '../honor-templates/honor-files.service';
 import { HonorStudentProfile } from './honor-student-profile.entity';
 import { HonorPublicationPhoto } from './honor-publication-photo.entity';
+import { HonorPublicationArtifact } from './honor-publication-artifact.entity';
 
 @Injectable()
 export class HonorPublicationsService {
@@ -71,10 +72,13 @@ export class HonorPublicationsService {
   async create(actor: CurrentUser, dto: CreateHonorPublicationDto): Promise<{ id: string; studentCount: number; createdAt: Date }> {
     const { template, rows, unitId } = await this.prepare(actor, dto);
     const bg = template.backgroundFileId ? await this.ds.getRepository(HonorFile).createQueryBuilder('f').addSelect('f.data').where('f.id = :id', { id: template.backgroundFileId }).getOne() : null;
+    const outputFormat = dto.format ?? 'PDF';
+    const artifact = await this.pdf.renderOutput(template.config, template.layout, rows, outputFormat, bg ? { mimeType: bg.mimeType, data: bg.data } : null, template.type);
+    const artifactMime = outputFormat === 'PDF' ? 'application/pdf' : outputFormat === 'PNG' ? 'image/png' : 'image/jpeg';
     const publication = await this.ds.transaction(async (m) => {
       const id = randomUUID();
       const saved = await m.getRepository(HonorPublication).save({
-        id, templateId: template.id, templateName: template.name, templateType: template.type, layout: template.layout, outputFormat: dto.format ?? 'PDF',
+        id, templateId: template.id, templateName: template.name, templateType: template.type, layout: template.layout, outputFormat,
         templateConfig: template.config as unknown as Record<string, unknown>, backgroundFileId: template.backgroundFileId, backgroundData: bg?.data ?? null, backgroundMimeType: bg?.mimeType ?? null,
         academicYear: dto.academicYear, awardTitle: dto.awardTitle, studentCount: rows.length,
         studentData: rows.map(({ photoData: _photo, ...row }) => row) as unknown as unknown[], createdBy: actor.id, unitId,
@@ -85,6 +89,7 @@ export class HonorPublicationsService {
         return [{ publicationId: id, mssv: row.mssv, mimeType: header.slice('data:'.length).replace(';base64', ''), photoData: Buffer.from(encoded, 'base64') }];
       });
       for (let i = 0; i < photos.length; i += 20) await m.getRepository(HonorPublicationPhoto).save(photos.slice(i, i + 20));
+      await m.getRepository(HonorPublicationArtifact).save({ publicationId: id, mimeType: artifactMime, data: artifact });
       return saved;
     });
     await this.audit.log(actor, 'HONOR_PUBLICATION_CREATE', 'honor_publication', publication.id, { after: { templateId: template.id, studentCount: rows.length, academicYear: dto.academicYear } });
@@ -96,6 +101,13 @@ export class HonorPublicationsService {
     if (!row) throw Err.notFound('lịch sử phát hành');
     await this.scope.assertCanAccessUnit(actor, row.unitId);
     const format = forcedFormat ?? row.outputFormat;
+    if (!forcedFormat) {
+      const saved = await this.ds.getRepository(HonorPublicationArtifact).createQueryBuilder('a').addSelect('a.data').where('a.publicationId = :id', { id }).getOne();
+      if (saved) {
+        await this.audit.log(actor, 'HONOR_PUBLICATION_DOWNLOAD', 'honor_publication', id, { after: { studentCount: row.studentCount, format } });
+        return { data: saved.data, format };
+      }
+    }
     const photos = await this.ds.getRepository(HonorPublicationPhoto).createQueryBuilder('p').addSelect('p.photoData').where('p.publicationId = :id', { id }).getMany();
     const photoMap = new Map(photos.map((p) => [p.mssv, `data:${p.mimeType};base64,${p.photoData.toString('base64')}`]));
     const students = (row.studentData as unknown as HonorRenderStudent[]).map((s) => ({ ...s, photoData: photoMap.get(s.mssv) }));

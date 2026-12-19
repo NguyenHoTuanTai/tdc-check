@@ -9,6 +9,8 @@ import { HonorTemplateConfig, TemplateTextField } from '../honor-templates/honor
 export interface HonorRenderStudent { mssv: string; fullName: string; className: string; faculty: string; awardTitle: string; academicYear?: string; achievementContent: string; photoData?: string | null }
 export type HonorRenderFormat = 'PDF' | 'PNG' | 'JPG';
 
+const academicYearLabel = (value:string) => value && !value.toLowerCase().startsWith('\u006e\u0103m h\u1ecdc ') ? `\u004e\u0103m h\u1ecdc ${value}` : value;
+
 function fitText(font: any, value: string, box: TemplateTextField, pageWidth: number, pageHeight: number) {
   const width = box.w * pageWidth;
   const height = box.h * pageHeight;
@@ -103,13 +105,13 @@ export class HonorPdfService {
     };
     const rosterSvg = () => {
       const items: string[] = [];
-      if (normalizedBackground) items.push(`<image href="${image(normalizedBackground.mimeType, normalizedBackground.data)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`);
+      if (normalizedBackground) items.push(`<image href="${image(normalizedBackground.mimeType, normalizedBackground.data)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid slice"/>`);
       items.push(`<rect x="${width*.025}" y="${height*.02}" width="${width*.95}" height="${height*.96}" fill="none" stroke="${esc(config.colors.accent)}" stroke-width="${Math.max(6,width*.005)}"/>`);
       items.push(`<rect x="0" y="0" width="${width}" height="${height * .16}" fill="${esc(config.colors.primary)}"/><rect x="0" y="${height * .16}" width="${width}" height="${height * .012}" fill="${esc(config.colors.accent)}"/>`);
       const first = normalizedStudents[0];
       const title = first?.awardTitle ?? 'DANH SÁCH VINH DANH';
       items.push(outlineLine(title, boldFont, width * .5, height * .09, height * .05, '#ffffff', 'middle'));
-      if (first?.academicYear) items.push(outlineLine(first.academicYear, regularFont, width * .5, height * .14, height * .025, '#ffffff', 'middle'));
+      if (first?.academicYear) items.push(outlineLine(academicYearLabel(first.academicYear), regularFont, width * .5, height * .14, height * .025, '#ffffff', 'middle'));
       const shown = normalizedStudents.slice(0, 36); const top = height * .22; const rowHeight = height * .72 / Math.max(1, shown.length);
       shown.forEach((s, index) => {
         const y = top + index * rowHeight;
@@ -118,13 +120,13 @@ export class HonorPdfService {
         items.push(outlineLine(`${index + 1}. ${s.fullName}`, boldFont, width * .1, y + rowHeight * .42, Math.min(rowHeight * .36, height * .025), primary, 'start'));
         items.push(outlineLine(`${s.mssv} · ${s.className} · ${s.faculty}`, regularFont, width * .13, y + rowHeight * .8, Math.min(rowHeight * .25, height * .018), primary, 'start'));
       });
-      items.push(`<image href="${image('image/png', logoData)}" x="${width * 0.065}" y="${height * 0.065}" width="${width * 0.075}" height="${height * 0.05}" preserveAspectRatio="xMidYMid meet"/>`);
+      items.push(`<image href="${image('image/png', logoData)}" x="${width * 0.065}" y="${height * 0.065}" width="${width * 0.075}" height="${height * 0.05}" preserveAspectRatio="xMidYMid slice"/>`);
       return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#fbf8ef"/>${items.join('')}</svg>`;
     };
     const pages = templateType === 'ROSTER_POSTER' ? [rosterSvg()] : normalizedStudents.map((s) => {
       const items: string[] = [];
-      if (normalizedBackground) items.push(`<image href="${image(normalizedBackground.mimeType, normalizedBackground.data)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`);
-      if (templateType === 'CERTIFICATE') {
+      if (normalizedBackground) items.push(`<image href="${image(normalizedBackground.mimeType, normalizedBackground.data)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid slice"/>`);
+      if (!normalizedBackground && templateType === 'CERTIFICATE') {
         items.push(`<rect x="${width*.018}" y="${height*.018}" width="${width*.964}" height="${height*.964}" fill="none" stroke="${esc(config.colors.accent)}" stroke-width="${Math.max(8,width*.006)}"/><rect x="${width*.035}" y="${height*.035}" width="${width*.93}" height="${height*.93}" fill="none" stroke="${esc(config.colors.primary)}" stroke-width="${Math.max(3,width*.002)}"/>`);
         items.push(`<rect x="${width*.04}" y="${height*.04}" width="${width*.92}" height="${height*.105}" fill="${esc(config.colors.primary)}"/><rect x="${width*.04}" y="${height*.137}" width="${width*.92}" height="${height*.009}" fill="${esc(config.colors.accent)}"/>`);
         for (const [x,y] of [[.052,.052],[.932,.052],[.052,.105],[.932,.105]]) items.push(`<rect x="${width*x}" y="${height*y}" width="${width*.038}" height="${height*.004}" fill="${esc(config.colors.accent)}"/><rect x="${width*x}" y="${height*y}" width="${width*.004}" height="${height*.038}" fill="${esc(config.colors.accent)}"/>`);
@@ -133,9 +135,9 @@ export class HonorPdfService {
         items.push(outlineLine('VINH DANH',boldFont,width*.49,height*.084,height*.032,'#ffffff','middle'));
         items.push(outlineLine('GHI NHẬN THÀNH TÍCH XUẤT SẮC',regularFont,width*.49,height*.126,height*.012,'#f2d890','middle'));
         items.push(`<rect x="${width*.25}" y="${height*.375}" width="${width*.5}" height="${height*.002}" fill="${esc(config.colors.accent)}"/><circle cx="${width*.25}" cy="${height*.376}" r="${width*.006}" fill="${esc(config.colors.accent)}"/><circle cx="${width*.75}" cy="${height*.376}" r="${width*.006}" fill="${esc(config.colors.accent)}"/>`);
-      } else if (templateType === 'AVATAR_FRAME') {
+      } else if (!background && templateType === 'AVATAR_FRAME') {
         items.push(`<rect x="${width*.025}" y="${height*.025}" width="${width*.95}" height="${height*.95}" fill="none" stroke="${esc(config.colors.primary)}" stroke-width="${Math.max(8,width*.012)}"/><rect x="${width*.045}" y="${height*.045}" width="${width*.91}" height="${height*.91}" fill="none" stroke="${esc(config.colors.accent)}" stroke-width="${Math.max(5,width*.006)}"/><rect x="${width*.3}" y="${height*.035}" width="${width*.4}" height="${height*.055}" fill="${esc(config.colors.primary)}"/><rect x="${width*.34}" y="${height*.09}" width="${width*.32}" height="${height*.008}" fill="${esc(config.colors.accent)}"/>`);
-      } else if (templateType === 'BANNER') items.push(`<rect x="0" y="0" width="${width*.035}" height="${height}" fill="${esc(config.colors.primary)}"/><rect x="${width*.965}" y="0" width="${width*.035}" height="${height}" fill="${esc(config.colors.primary)}"/><rect x="${width*.035}" y="${height*.045}" width="${width*.93}" height="${height*.014}" fill="${esc(config.colors.accent)}"/><rect x="${width*.035}" y="${height*.94}" width="${width*.93}" height="${height*.014}" fill="${esc(config.colors.accent)}"/><rect x="${width*.035}" y="${height*.06}" width="${width*.012}" height="${height*.88}" fill="${esc(config.colors.primary)}"/><rect x="${width*.953}" y="${height*.06}" width="${width*.012}" height="${height*.88}" fill="${esc(config.colors.primary)}"/>`);
+      } else if (!normalizedBackground && templateType === 'BANNER') items.push(`<rect x="0" y="0" width="${width*.035}" height="${height}" fill="${esc(config.colors.primary)}"/><rect x="${width*.965}" y="0" width="${width*.035}" height="${height}" fill="${esc(config.colors.primary)}"/><rect x="${width*.035}" y="${height*.045}" width="${width*.93}" height="${height*.014}" fill="${esc(config.colors.accent)}"/><rect x="${width*.035}" y="${height*.94}" width="${width*.93}" height="${height*.014}" fill="${esc(config.colors.accent)}"/><rect x="${width*.035}" y="${height*.06}" width="${width*.012}" height="${height*.88}" fill="${esc(config.colors.primary)}"/><rect x="${width*.953}" y="${height*.06}" width="${width*.012}" height="${height*.88}" fill="${esc(config.colors.primary)}"/>`);
       if (config.fields.studentPhoto && s.photoData) {
         const b = config.fields.studentPhoto; const x = b.x * width; const y = b.y * height; const w = b.w * width; const h = b.h * height;
         const clipId = `photo-${Math.random().toString(36).slice(2)}`;
@@ -144,9 +146,17 @@ export class HonorPdfService {
         if (b.shape === 'CIRCLE') items.push(`<ellipse cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}" fill="none" stroke="${esc(config.colors.accent)}" stroke-width="${Math.max(5,width*.004)}"/>`);
         else items.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${esc(config.colors.accent)}" stroke-width="${Math.max(5,width*.004)}"/><rect x="${x+width*.004}" y="${y+width*.004}" width="${w-width*.008}" height="${h-width*.008}" fill="none" stroke="#ffffff" stroke-width="${Math.max(2,width*.0015)}"/>`);
       }
+      if (!normalizedBackground && templateType === 'CERTIFICATE' && config.fields.awardTitle) {
+        const b=config.fields.awardTitle, x=b.x*width, y=b.y*height, boxW=b.w*width, boxH=b.h*height;
+        const unit=Math.min(width,height)/1080, ext=44*unit, tail=52*unit, off=16*unit, left=x-ext, right=x+boxW+ext;
+        items.push(`<polygon points="${left-tail},${y+off} ${left+24*unit},${y+off} ${left+24*unit},${y+boxH+off} ${left-tail},${y+boxH+off} ${left-tail+30*unit},${y+boxH/2+off}" fill="${esc(config.colors.primary)}"/><polygon points="${right+tail},${y+off} ${right-24*unit},${y+off} ${right-24*unit},${y+boxH+off} ${right+tail},${y+boxH+off} ${right+tail-30*unit},${y+boxH/2+off}" fill="${esc(config.colors.primary)}"/><rect x="${left}" y="${y}" width="${boxW+2*ext}" height="${boxH}" fill="${esc(config.colors.accent)}"/><rect x="${left+8*unit}" y="${y+8*unit}" width="${boxW+2*ext-16*unit}" height="${boxH-16*unit}" fill="none" stroke="#fff2c6" stroke-width="${2.5*unit}"/>`);
+      }
+      const hasMssvBox = !!config.fields.mssv;
+      const classText = hasMssvBox ? `L\u1edbp: ${s.className}` : [s.mssv ? `MSSV: ${s.mssv}` : '', s.className ? `L\u1edbp: ${s.className}` : ''].filter(Boolean).join(' \u00b7 ');
       const fields: Array<[keyof HonorTemplateConfig['fields'], string, boolean]> = [
-        ['awardTitle', s.awardTitle, true], ['fullName', s.fullName, true], ['mssv', s.mssv, false],
-        ['className', s.className, false], ['faculty', s.faculty, false], ['achievementContent', s.achievementContent, false], ['academicYear', s.academicYear ?? '', false],
+        ['awardTitle', s.awardTitle, true], ['fullName', s.fullName, true],
+        ['mssv', hasMssvBox ? `MSSV: ${s.mssv}` : '', false], ['className', classText, false],
+        ['faculty', s.faculty, false], ['achievementContent', s.achievementContent, false], ['academicYear', academicYearLabel(s.academicYear ?? ''), false],
       ];
       for (const [name, value, bold] of fields) {
         const b = config.fields[name] as any; if (!b || !value) continue;
@@ -164,7 +174,7 @@ export class HonorPdfService {
         const fitted = fitText(regularFont, text, { ...b, fontSize:b.h*20, align:'center', color:config.colors.text, maxLines:3 }, width, height);
         fitted.lines.forEach((line, i) => items.push(outlineLine(line, regularFont, tx, top + fitted.fontSize + i * fitted.fontSize * 1.2, fitted.fontSize, config.colors.text, 'middle')));
       }
-      items.push(`<image href="${image('image/png', logoData)}" x="${width * 0.065}" y="${height * 0.065}" width="${width * 0.075}" height="${height * 0.05}" preserveAspectRatio="xMidYMid meet"/>`);
+      items.push(`<image href="${image('image/png', logoData)}" x="${width * 0.065}" y="${height * 0.065}" width="${width * 0.075}" height="${height * 0.05}" preserveAspectRatio="xMidYMid slice"/>`);
       return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#fbf8ef"/>${items.join('')}</svg>`;
     });
     const buffers = await Promise.all(pages.map(async (svg) => {
@@ -196,8 +206,8 @@ export class HonorPdfService {
       doc.addPage({ size: size[layout] ?? 'A4', margin: 0 });
       const w = doc.page.width; const h = doc.page.height;
       doc.save().fillColor('#fbf8ef').rect(0, 0, w, h).fill().restore();
-      if (background) doc.image(background.data, 0, 0, { fit: [w, h], align: 'center', valign: 'center' });
-      if (templateType === 'CERTIFICATE') {
+      if (background) doc.image(background.data, 0, 0, { cover: [w, h], align: 'center', valign: 'center' });
+      if (!background && templateType === 'CERTIFICATE') {
         doc.save().lineWidth(Math.max(2, w * .006)).strokeColor(config.colors.accent).rect(w * .018, h * .018, w * .964, h * .964).stroke();
         doc.lineWidth(Math.max(1, w * .002)).strokeColor(config.colors.primary).rect(w * .035, h * .035, w * .93, h * .93).stroke();
         doc.fillColor(config.colors.primary).rect(w * .04, h * .04, w * .92, h * .105).fill();
@@ -212,12 +222,12 @@ export class HonorPdfService {
         doc.font('OpenSans-Bold').fontSize(Math.max(18,h*.032)).fillColor('#ffffff').text('VINH DANH',w*.2,h*.065,{width:w*.58,height:h*.04,align:'center'});
         doc.font('OpenSans').fontSize(Math.max(8,h*.012)).fillColor('#f2d890').text('GHI NHẬN THÀNH TÍCH XUẤT SẮC',w*.2,h*.112,{width:w*.58,height:h*.025,align:'center'});
         doc.fillColor(config.colors.accent).rect(w*.25,h*.375,w*.5,h*.002).fill().circle(w*.25,h*.376,w*.006).fill().circle(w*.75,h*.376,w*.006).fill().restore();
-      } else if (templateType === 'AVATAR_FRAME') {
+      } else if (!background && templateType === 'AVATAR_FRAME') {
         doc.save().lineWidth(Math.max(4, w * .012)).strokeColor(config.colors.primary).rect(w*.025,h*.025,w*.95,h*.95).stroke();
         doc.lineWidth(Math.max(2,w*.006)).strokeColor(config.colors.accent).rect(w*.045,h*.045,w*.91,h*.91).stroke();
         doc.fillColor(config.colors.primary).rect(w*.3,h*.035,w*.4,h*.055).fill();
         doc.fillColor(config.colors.accent).rect(w*.34,h*.09,w*.32,h*.008).fill().restore();
-      } else if (templateType === 'BANNER') {
+      } else if (!background && templateType === 'BANNER') {
         doc.save().fillColor(config.colors.primary).rect(0, 0, w * .06, h).rect(w * .94, 0, w * .06, h).fill();
         doc.fillColor(config.colors.accent).rect(w*.035,h*.045,w*.93,h*.014).rect(w*.035,h*.94,w*.93,h*.014).fill();
         doc.fillColor(config.colors.primary).rect(w*.035,h*.06,w*.012,h*.88).rect(w*.953,h*.06,w*.012,h*.88).fill().restore();
@@ -226,7 +236,7 @@ export class HonorPdfService {
         doc.fillColor(config.colors.primary).rect(w*.025, h * .02, w*.95, h * .16).fill();
         doc.fillColor(config.colors.accent).rect(0, h * .16, w, h * .012).fill();
         doc.font('OpenSans-Bold').fontSize(Math.max(20, h * .05)).fillColor('#ffffff').text(students[0].awardTitle, w * .07, h * .045, { width: w * .86, align: 'center', ellipsis: true });
-        if (students[0].academicYear) doc.font('OpenSans').fontSize(Math.max(12, h * .025)).text(students[0].academicYear, w * .07, h * .115, { width: w * .86, align: 'center' });
+        if (students[0].academicYear) doc.font('OpenSans').fontSize(Math.max(12, h * .025)).text(academicYearLabel(students[0].academicYear), w * .07, h * .115, { width: w * .86, align: 'center' });
         const shown = pageStudents; const top = h * .22; const rowHeight = h * .72 / Math.max(1, shown.length);
         shown.forEach((s, i) => {
           const y = top + i * rowHeight;
@@ -245,6 +255,15 @@ export class HonorPdfService {
         doc.font(bold || b.bold ? 'OpenSans-Bold' : 'OpenSans').fontSize(fitted.fontSize).fillColor(b.color ?? config.colors.text)
           .text(fitted.lines.join('\n'), b.x * w, b.y * h, { width: b.w * w, height: b.h * h, align: b.align ?? 'left', ellipsis: true, lineBreak: false });
       };
+      if (!background && templateType === 'CERTIFICATE' && config.fields.awardTitle) {
+        const b=config.fields.awardTitle, x=b.x*w, y=b.y*h, bw=b.w*w, bh=b.h*h;
+        const unit=Math.min(w,h)/1080, ext=44*unit, tail=52*unit, off=16*unit, left=x-ext, right=x+bw+ext;
+        doc.save().fillColor(config.colors.primary);
+        doc.moveTo(left-tail,y+off).lineTo(left+24*unit,y+off).lineTo(left+24*unit,y+bh+off).lineTo(left-tail,y+bh+off).lineTo(left-tail+30*unit,y+bh/2+off).closePath().fill();
+        doc.moveTo(right+tail,y+off).lineTo(right-24*unit,y+off).lineTo(right-24*unit,y+bh+off).lineTo(right+tail,y+bh+off).lineTo(right+tail-30*unit,y+bh/2+off).closePath().fill();
+        doc.fillColor(config.colors.accent).rect(left,y,bw+2*ext,bh).fill();
+        doc.lineWidth(Math.max(1,2.5*unit)).strokeColor('#fff2c6').rect(left+8*unit,y+8*unit,bw+2*ext-16*unit,bh-16*unit).stroke().restore();
+      }
       if (config.fields.studentPhoto && student.photoData) {
         const b = config.fields.studentPhoto; const bytes = Buffer.from(student.photoData.split(',')[1], 'base64');
         if (b.shape === 'CIRCLE') {
@@ -257,7 +276,7 @@ export class HonorPdfService {
         else doc.rect(b.x*w,b.y*h,b.w*w,b.h*h).stroke().lineWidth(Math.max(1,w*.0015)).strokeColor('#ffffff').rect((b.x+.004)*w,(b.y+.004)*h,(b.w-.008)*w,(b.h-.008)*h).stroke().restore();
       }
       draw('awardTitle', student.awardTitle, true); draw('fullName', student.fullName, true); draw('mssv', student.mssv);
-      draw('className', student.className); draw('faculty', student.faculty); draw('achievementContent', student.achievementContent); draw('academicYear', student.academicYear ?? '');
+      draw('className', config.fields.mssv ? `L\u1edbp: ${student.className}` : [student.mssv ? `MSSV: ${student.mssv}` : '', student.className ? `L\u1edbp: ${student.className}` : ''].filter(Boolean).join(' \u00b7 ')); draw('faculty', student.faculty); draw('achievementContent', student.achievementContent); draw('academicYear', academicYearLabel(student.academicYear ?? ''));
       const sig = config.signature;
       if (sig.enabled && sig.box) {
         const b = sig.box;
