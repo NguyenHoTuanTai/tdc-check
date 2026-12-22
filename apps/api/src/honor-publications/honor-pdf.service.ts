@@ -482,18 +482,33 @@ export class HonorPdfService {
         name: keyof HonorTemplateConfig["fields"],
         text: string,
         bold = false,
+        ribbon = false,
       ) => {
         const b = box(name);
         if (!b || !text) return;
+        const unit = Math.min(w, h) / 1080;
+        const ribbonTop = (16 * unit) / h;
+        const textBox = ribbon
+          ? { ...b, h: Math.max(0.01, b.h - ribbonTop) }
+          : b;
         const font = bold || b.bold ? boldFont : regularFont;
-        const fitted = fitText(font, text, b, w, h);
+        const fitted = fitText(font, text, textBox, w, h);
+        const lineHeight = fitted.fontSize * 1.2;
+        const textY = ribbon
+          ? b.y * h +
+            16 * unit +
+            Math.max(
+              0,
+              (b.h * h - 16 * unit - fitted.lines.length * lineHeight) / 2,
+            )
+          : b.y * h;
         doc
           .font(bold || b.bold ? "OpenSans-Bold" : "OpenSans")
           .fontSize(fitted.fontSize)
           .fillColor(b.color ?? config.colors.text)
-          .text(fitted.lines.join("\n"), b.x * w, b.y * h, {
+          .text(fitted.lines.join("\n"), b.x * w, textY, {
             width: b.w * w,
-            height: b.h * h,
+            height: textBox.h * h,
             align: b.align ?? "left",
             ellipsis: true,
             lineBreak: false,
@@ -591,7 +606,12 @@ export class HonorPdfService {
             .stroke()
             .restore();
       }
-      draw("awardTitle", student.awardTitle, true);
+      draw(
+        "awardTitle",
+        student.awardTitle,
+        true,
+        templateType === "CERTIFICATE",
+      );
       draw("fullName", student.fullName, true);
       draw("mssv", student.mssv);
       draw(

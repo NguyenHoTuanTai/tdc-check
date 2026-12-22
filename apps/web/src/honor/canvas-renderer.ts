@@ -188,6 +188,7 @@ function drawText(
   height: number,
   fallbackColor: string,
   bold = false,
+  centerVertically = false,
 ) {
   if (!box || !value) return;
   const x = box.x * width;
@@ -213,8 +214,11 @@ function drawText(
       : box.align === "right"
         ? x + box.w * width
         : x;
+  const textY = centerVertically
+    ? y + Math.max(0, (box.h * height - fit.lines.length * fit.lineHeight) / 2)
+    : y;
   fit.lines.forEach((line, index) =>
-    ctx.fillText(line, tx, y + index * fit.lineHeight, box.w * width),
+    ctx.fillText(line, tx, textY + index * fit.lineHeight, box.w * width),
   );
   ctx.restore();
 }
@@ -626,7 +630,8 @@ function drawStudent(
     photo,
     template.config.colors.accent,
   );
-  if (template.type === "CERTIFICATE" && f.awardTitle)
+  let awardBox = f.awardTitle;
+  if (template.type === "CERTIFICATE" && f.awardTitle) {
     drawRibbon(
       ctx,
       f.awardTitle,
@@ -635,14 +640,22 @@ function drawStudent(
       template.config.colors.primary,
       template.config.colors.accent,
     );
+    const ribbonTop = (16 * (Math.min(width, height) / 1080)) / height;
+    awardBox = {
+      ...f.awardTitle,
+      y: f.awardTitle.y + ribbonTop,
+      h: Math.max(0.01, f.awardTitle.h - ribbonTop),
+    };
+  }
   drawText(
     ctx,
     student.awardTitle,
-    f.awardTitle,
+    awardBox,
     width,
     height,
     template.config.colors.accent,
     true,
+    template.type === "CERTIFICATE",
   );
   drawText(
     ctx,

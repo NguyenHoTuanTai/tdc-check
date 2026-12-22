@@ -271,6 +271,19 @@ function TemplateEditor({
   const [config, setConfig] = useState<HonorConfig>(
     initial?.config ?? presetConfig("A4_PRINT", "BLUE"),
   );
+  const initialDraft = useRef(
+    JSON.stringify({
+      name: initial?.name ?? "",
+      type: initial?.type ?? "CERTIFICATE",
+      layout: initial?.layout ?? "A4_PRINT",
+      status: initial?.status ?? "ACTIVE",
+      config: initial?.config ?? presetConfig("A4_PRINT", "BLUE"),
+    }),
+  );
+  const [leavePrompt, setLeavePrompt] = useState(false);
+  const [backgroundFile, setBackgroundFile] = useState<File | null>(null);
+  const [removeBackground, setRemoveBackground] = useState(false);
+  const [localBgUrl, setLocalBgUrl] = useState<string | null>(null);
   const [bgUrl, setBgUrl] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [backgroundVersion, setBackgroundVersion] = useState(0);
@@ -282,6 +295,17 @@ function TemplateEditor({
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const draft = { name, type, layout, status, config };
+  const dirty =
+    JSON.stringify(draft) !== initialDraft.current ||
+    backgroundFile !== null ||
+    removeBackground;
+  const previewBgUrl = removeBackground ? null : (localBgUrl ?? bgUrl);
+
+  function requestClose() {
+    if (dirty) setLeavePrompt(true);
+    else onClose();
+  }
 
   useEffect(() => {
     let current = true;
@@ -312,7 +336,12 @@ function TemplateEditor({
     },
     [photoUrl],
   );
-
+  useEffect(
+    () => () => {
+      if (localBgUrl) URL.revokeObjectURL(localBgUrl);
+    },
+    [localBgUrl],
+  );
   const fail = (e: unknown) => {
     setError(e instanceof ApiError ? e.message : "Thao tác không thành công.");
     setOk("");
@@ -359,7 +388,7 @@ function TemplateEditor({
     setOk("Đã áp dụng bố cục chuẩn. Nhớ bấm Lưu để cập nhật mẫu.");
   }
 
-  async function save(e: FormEvent) {
+  async function save(e: FormEvent): Promise<boolean> {
     e.preventDefault();
     setBusy(true);
     setError("");
@@ -380,51 +409,72 @@ function TemplateEditor({
             body,
           )
         : await api<Template>("POST", "/admin/honor-templates", body);
+      let updated = t;
+      if (removeBackground && !backgroundFile && t.hasBackground) {
+        await api("DELETE", `/admin/honor-templates/${t.id}/background`);
+        updated = { ...t, hasBackground: false };
+      }
+      if (backgroundFile) {
+        updated = await uploadFile<Template>(
+          `/admin/honor-templates/${t.id}/background`,
+          backgroundFile,
+        );
+      }
       setConfig(normalizedConfig);
-      setSaved(t);
+      setName(body.name);
+      setSaved(updated);
+      setBackgroundFile(null);
+      setRemoveBackground(false);
+      setLocalBgUrl(null);
+      if (backgroundFile || removeBackground)
+        setBackgroundVersion((version) => version + 1);
+      initialDraft.current = JSON.stringify({
+        name: body.name,
+        type: body.type,
+        layout: body.layout,
+        status: body.status,
+        config: normalizedConfig,
+      });
       setOk(
         saved
           ? "Đã lưu thay đổi."
           : "Đã tạo mẫu. Bạn có thể tải ảnh nền ở bên dưới.",
       );
+      return true;
     } catch (err) {
       fail(err);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function onFile(file: File | undefined) {
-    if (!file || !saved) return;
+  async function saveAndLeave() {
+    const savedSuccessfully = await save({
+      preventDefault: () => undefined,
+    } as FormEvent);
+    if (savedSuccessfully) onClose();
+  }
+
+  function onFile(file: File | undefined) {
+    if (!file) return;
     setError("");
     setOk("");
     if (file.size > 500 * 1024) {
       setError("Ảnh nền tối đa 500KB.");
       return;
     }
-    try {
-      setSaved(
-        await uploadFile<Template>(
-          `/admin/honor-templates/${saved.id}/background`,
-          file,
-        ),
-      );
-      setBackgroundVersion((version) => version + 1);
-      setOk("Đã tải ảnh nền.");
-    } catch (err) {
-      fail(err);
-    }
+    setBackgroundFile(file);
+    setLocalBgUrl(URL.createObjectURL(file));
+    setRemoveBackground(false);
+    setOk("Ảnh nền sẽ được lưu cùng mẫu khi bạn nhấn Lưu thay đổi.");
   }
 
-  async function removeBg() {
-    if (!saved) return;
-    try {
-      await api("DELETE", `/admin/honor-templates/${saved.id}/background`);
-      setSaved({ ...saved, hasBackground: false });
-      setOk("Đã gỡ ảnh nền.");
-    } catch (err) {
-      fail(err);
-    }
+  function removeBg() {
+    setBackgroundFile(null);
+    setLocalBgUrl(null);
+    setRemoveBackground(true);
+    setOk("Ảnh nền sẽ được gỡ khi bạn nhấn Lưu thay đổi.");
   }
 
   function onTryPhoto(file: File | undefined) {
@@ -465,7 +515,7 @@ function TemplateEditor({
             chiều cao trang.
           </p>
         </div>
-        <button className="btn" onClick={onClose}>
+        <button type="button" className="btn" onClick={requestClose}>
           ← Danh sách
         </button>
       </div>
@@ -716,13 +766,24 @@ function TemplateEditor({
                     }}
                   />
                 </label>
-                {saved.hasBackground && (
+                {saved.hasBackground &&
+                  !removeBackground &&
+                  !backgroundFile && (
+                    <button
+                      type="button"
+                      className="btn danger"
+                      onClick={removeBg}
+                    >
+                      Gỡ ảnh nền
+                    </button>
+                  )}
+                {removeBackground && (
                   <button
                     type="button"
-                    className="btn danger"
-                    onClick={removeBg}
+                    className="btn"
+                    onClick={() => setRemoveBackground(false)}
                   >
-                    Gỡ ảnh nền
+                    Hoàn tác gỡ ảnh nền
                   </button>
                 )}
               </div>
@@ -744,7 +805,7 @@ function TemplateEditor({
             type={type}
             config={config}
             data={previewData}
-            bgUrl={bgUrl}
+            bgUrl={previewBgUrl}
           />
           <div className="card" style={{ marginTop: 14 }}>
             <b>Thử với dữ liệu khác</b>
@@ -792,6 +853,44 @@ function TemplateEditor({
           </div>
         </div>
       </div>
+      {leavePrompt && (
+        <div className="dialog-backdrop">
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="honor-unsaved-title"
+          >
+            <h2 id="honor-unsaved-title">Mẫu có thay đổi chưa lưu</h2>
+            <p>Bạn muốn lưu thay đổi trước khi quay lại danh sách không?</p>
+            <div className="row">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => void saveAndLeave()}
+              >
+                Lưu và quay lại
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={busy}
+                onClick={onClose}
+              >
+                Bỏ thay đổi
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setLeavePrompt(false)}
+              >
+                Ở lại
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }

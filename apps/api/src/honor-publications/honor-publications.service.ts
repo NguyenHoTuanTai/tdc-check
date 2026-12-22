@@ -385,7 +385,7 @@ export class HonorPublicationsService {
     if (q.q) {
       const term = `%${escapeLike(q.q)}%`;
       qb.andWhere(
-        "(JSON_SEARCH(p.student_data, 'one', :studentQuery, '\\\\', '$[*].mssv') IS NOT NULL OR JSON_SEARCH(p.student_data, 'one', :studentQuery, '\\\\', '$[*].fullName') IS NOT NULL)",
+        "EXISTS (SELECT 1 FROM JSON_TABLE(p.student_data, '$[*]' COLUMNS (mssv VARCHAR(20) PATH '$.mssv', full_name VARCHAR(255) PATH '$.fullName')) AS honor_student WHERE LOWER(honor_student.mssv) LIKE LOWER(:studentQuery) ESCAPE '\\\\' OR LOWER(honor_student.full_name) LIKE LOWER(:studentQuery) ESCAPE '\\\\')",
         { studentQuery: term },
       );
     }

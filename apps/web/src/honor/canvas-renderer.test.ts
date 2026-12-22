@@ -119,7 +119,7 @@ describe("Honor Canvas HD renderer", () => {
           fullName: "Nguyá»…n An",
           className: "23TT1",
           faculty: "CNTT",
-          awardTitle: "Sinh viĂªn tiĂªu biá»ƒu",
+          awardTitle: "TEST AWARD",
           achievementContent: "ThĂ nh tĂ­ch",
         },
       ],
@@ -129,6 +129,11 @@ describe("Honor Canvas HD renderer", () => {
     expect(canvas.height).toBe(3000);
     expect(ctx.strokeRect).toHaveBeenCalled();
     expect(ctx.fillText).toHaveBeenCalled();
+    const awardCall = vi
+      .mocked(ctx.fillText)
+      .mock.calls.find(([value]) => value === "TEST AWARD");
+    expect(awardCall?.[2]).toBeGreaterThan(300 + (16 * 2400) / 1080);
+    expect(awardCall?.[2]).toBeLessThan(300 + 300 + (16 * 2400) / 1080);
     expect(ctx.drawImage).toHaveBeenCalledWith(
       background,
       0.6,
