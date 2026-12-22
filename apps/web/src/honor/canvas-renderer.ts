@@ -229,7 +229,18 @@ function drawDecoration(
   ctx.save();
   if (template.type === "CERTIFICATE") {
     const unit = Math.min(width, height) / 1080;
-    ctx.fillStyle = "#fcfaf3";
+    const paper = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.42,
+      0,
+      width * 0.5,
+      height * 0.42,
+      Math.max(width, height) * 0.78,
+    );
+    paper.addColorStop(0, "#ffffff");
+    paper.addColorStop(0.58, "#fcfaf3");
+    paper.addColorStop(1, "#efe4c9");
+    ctx.fillStyle = paper;
     ctx.fillRect(0, 0, width, height);
     ctx.globalAlpha = 0.035;
     ctx.strokeStyle = accent;
@@ -266,7 +277,7 @@ function drawDecoration(
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(8, width * 0.006);
+    ctx.lineWidth = Math.max(8, 6 * unit);
     ctx.strokeRect(
       width * 0.018,
       height * 0.018,
@@ -274,8 +285,36 @@ function drawDecoration(
       height * 0.964,
     );
     ctx.strokeStyle = primary;
-    ctx.lineWidth = Math.max(3, width * 0.002);
+    ctx.lineWidth = Math.max(3, 2 * unit);
     ctx.strokeRect(width * 0.035, height * 0.035, width * 0.93, height * 0.93);
+    ctx.strokeStyle = "#fff4d4";
+    ctx.lineWidth = Math.max(1, unit * 0.7);
+    ctx.strokeRect(
+      width * 0.043,
+      height * 0.043,
+      width * 0.914,
+      height * 0.914,
+    );
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(1.5, unit * 1.2);
+    const inset = width * 0.035;
+    const corner = 42 * unit;
+    const right = width - inset;
+    const bottom = height - inset;
+    for (const [x, y, sx, sy] of [
+      [inset, inset, 1, 1],
+      [right, inset, -1, 1],
+      [inset, bottom, 1, -1],
+      [right, bottom, -1, -1],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(x, y + sy * corner);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + sx * corner, y);
+      ctx.moveTo(x + sx * 8 * unit, y + sy * 8 * unit);
+      ctx.lineTo(x + sx * 24 * unit, y + sy * 24 * unit);
+      ctx.stroke();
+    }
     ctx.fillStyle = primary;
     ctx.fillRect(width * 0.04, height * 0.04, width * 0.92, height * 0.105);
     ctx.fillStyle = accent;
@@ -284,8 +323,7 @@ function drawDecoration(
     if (portrait) {
       const cx = (portrait.x + portrait.w / 2) * width;
       const cy = (portrait.y + portrait.h / 2) * height;
-      const radius =
-        (Math.max(portrait.w * width, portrait.h * height) / 2) * 1.24;
+      const radius = Math.max(portrait.w * width, portrait.h * height) / 2;
       ctx.strokeStyle = accent;
       ctx.globalAlpha = 0.45;
       ctx.lineWidth = Math.max(1, 1.2 * unit);
@@ -293,8 +331,8 @@ function drawDecoration(
         const angle = (Math.PI * 2 * ray) / 32;
         ctx.beginPath();
         ctx.moveTo(
-          cx + Math.cos(angle) * radius * 1.08,
-          cy + Math.sin(angle) * radius * 1.08,
+          cx + Math.cos(angle) * radius * 1.06,
+          cy + Math.sin(angle) * radius * 1.06,
         );
         ctx.lineTo(
           cx + Math.cos(angle) * radius * 1.2,
@@ -303,7 +341,7 @@ function drawDecoration(
         ctx.stroke();
       }
       ctx.globalAlpha = 0.55;
-      for (const factor of [1.13, 1.22, 1.31]) {
+      for (const factor of [1.04, 1.1, 1.15]) {
         ctx.beginPath();
         ctx.ellipse(
           cx,
@@ -398,9 +436,18 @@ function drawDecoration(
     ctx.textBaseline = "middle";
     ctx.fillText("VINH DANH", width * 0.49, height * 0.084, width * 0.58);
     ctx.font = `400 ${Math.max(10, height * 0.012)}px \"Open Sans\", sans-serif`;
-    ctx.fillStyle = "#f2d890";
+    const subtitleGradient = ctx.createLinearGradient(
+      0,
+      height * 0.105,
+      0,
+      height * 0.13,
+    );
+    subtitleGradient.addColorStop(0, "#fff0ad");
+    subtitleGradient.addColorStop(0.5, "#d3a638");
+    subtitleGradient.addColorStop(1, "#fff0ad");
+    ctx.fillStyle = subtitleGradient;
     ctx.fillText(
-      "GHI NHẬN THÀNH TÍCH XUẤT SẮC",
+      "SINH VIÊN ĐẠT DANH HIỆU",
       width * 0.49,
       height * 0.119,
       width * 0.58,
@@ -431,10 +478,10 @@ function drawDecoration(
     ctx.fill();
   } else if (template.type === "AVATAR_FRAME") {
     ctx.strokeStyle = primary;
-    ctx.lineWidth = Math.max(8, width * 0.012);
+    ctx.lineWidth = Math.max(8, 8 * (Math.min(width, height) / 1080));
     ctx.strokeRect(width * 0.025, height * 0.025, width * 0.95, height * 0.95);
     ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(5, width * 0.006);
+    ctx.lineWidth = Math.max(5, 4 * (Math.min(width, height) / 1080));
     ctx.strokeRect(width * 0.045, height * 0.045, width * 0.91, height * 0.91);
     ctx.fillStyle = primary;
     ctx.fillRect(width * 0.3, height * 0.035, width * 0.4, height * 0.055);
@@ -452,7 +499,7 @@ function drawDecoration(
     ctx.fillRect(width * 0.953, height * 0.06, width * 0.012, height * 0.88);
   } else {
     ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(6, width * 0.005);
+    ctx.lineWidth = Math.max(6, 5 * (Math.min(width, height) / 1080));
     ctx.strokeRect(width * 0.025, height * 0.02, width * 0.95, height * 0.96);
     ctx.fillStyle = primary;
     ctx.fillRect(width * 0.025, height * 0.02, width * 0.95, height * 0.16);
@@ -475,6 +522,7 @@ function drawPhoto(
   const y = box.y * height;
   const w = box.w * width;
   const h = box.h * height;
+  const unit = Math.min(width, height) / 1080;
   ctx.save();
   ctx.beginPath();
   if (box.shape === "CIRCLE")
@@ -489,7 +537,7 @@ function drawPhoto(
   ctx.restore();
   ctx.save();
   ctx.strokeStyle = frameColor;
-  ctx.lineWidth = Math.max(5, width * 0.004);
+  ctx.lineWidth = Math.max(5, 4 * unit);
   ctx.beginPath();
   if (box.shape === "CIRCLE")
     ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
@@ -497,7 +545,7 @@ function drawPhoto(
   ctx.stroke();
   if (box.shape !== "CIRCLE") {
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = Math.max(2, width * 0.0015);
+    ctx.lineWidth = Math.max(2, 1.5 * unit);
     ctx.strokeRect(
       x + width * 0.004,
       y + width * 0.004,

@@ -176,6 +176,7 @@ export class HonorPdfService {
       doc.addPage({ size: size[layout] ?? "A4", margin: 0 });
       const w = doc.page.width;
       const h = doc.page.height;
+      const unit = Math.min(w, h) / 1080;
       doc.save().fillColor("#fbf8ef").rect(0, 0, w, h).fill().restore();
       if (background)
         doc.image(background.data, 0, 0, {
@@ -184,8 +185,19 @@ export class HonorPdfService {
           valign: "center",
         });
       if (!background && templateType === "CERTIFICATE") {
-        const unit = Math.min(w, h) / 1080;
-        doc.save().fillColor("#fcfaf3").rect(0, 0, w, h).fill();
+        const paper = doc
+          .radialGradient(
+            w * 0.5,
+            h * 0.42,
+            0,
+            w * 0.5,
+            h * 0.42,
+            Math.max(w, h) * 0.78,
+          )
+          .stop(0, "#ffffff")
+          .stop(0.58, "#fcfaf3")
+          .stop(1, "#efe4c9");
+        doc.save().fillColor(paper).rect(0, 0, w, h).fill();
         doc.save().rect(0, 0, w, h).clip();
         for (let offset = -h; offset < w; offset += 72 * unit) {
           doc
@@ -207,15 +219,15 @@ export class HonorPdfService {
         if (portrait) {
           const cx = (portrait.x + portrait.w / 2) * w;
           const cy = (portrait.y + portrait.h / 2) * h;
-          const radius = (Math.max(portrait.w * w, portrait.h * h) / 2) * 1.24;
+          const radius = Math.max(portrait.w * w, portrait.h * h) / 2;
           for (let ray = 0; ray < 32; ray++) {
             const angle = (Math.PI * 2 * ray) / 32;
             doc
               .lineWidth(Math.max(0.5, unit))
               .strokeColor("#e4cc87")
               .moveTo(
-                cx + Math.cos(angle) * radius * 1.08,
-                cy + Math.sin(angle) * radius * 1.08,
+                cx + Math.cos(angle) * radius * 1.06,
+                cy + Math.sin(angle) * radius * 1.06,
               )
               .lineTo(
                 cx + Math.cos(angle) * radius * 1.2,
@@ -223,7 +235,7 @@ export class HonorPdfService {
               )
               .stroke();
           }
-          for (const factor of [1.13, 1.22, 1.31]) {
+          for (const factor of [1.04, 1.1, 1.15]) {
             doc
               .lineWidth(Math.max(0.5, unit))
               .strokeColor("#e4cc87")
@@ -234,15 +246,41 @@ export class HonorPdfService {
         doc.restore().restore();
         doc
           .save()
-          .lineWidth(Math.max(2, w * 0.006))
+          .lineWidth(Math.max(2, 6 * unit))
           .strokeColor(config.colors.accent)
           .rect(w * 0.018, h * 0.018, w * 0.964, h * 0.964)
           .stroke();
         doc
-          .lineWidth(Math.max(1, w * 0.002))
+          .lineWidth(Math.max(1, 2 * unit))
           .strokeColor(config.colors.primary)
           .rect(w * 0.035, h * 0.035, w * 0.93, h * 0.93)
           .stroke();
+        doc
+          .lineWidth(Math.max(0.5, unit * 0.7))
+          .strokeColor("#fff4d4")
+          .rect(w * 0.043, h * 0.043, w * 0.914, h * 0.914)
+          .stroke();
+        const inset = w * 0.035;
+        const corner = 42 * unit;
+        const right = w - inset;
+        const bottom = h - inset;
+        doc
+          .lineWidth(Math.max(0.75, unit * 1.2))
+          .strokeColor(config.colors.accent);
+        for (const [x, y, sx, sy] of [
+          [inset, inset, 1, 1],
+          [right, inset, -1, 1],
+          [inset, bottom, 1, -1],
+          [right, bottom, -1, -1],
+        ]) {
+          doc
+            .moveTo(x, y + sy * corner)
+            .lineTo(x, y)
+            .lineTo(x + sx * corner, y)
+            .moveTo(x + sx * 8 * unit, y + sy * 8 * unit)
+            .lineTo(x + sx * 24 * unit, y + sy * 24 * unit)
+            .stroke();
+        }
         doc
           .fillColor(config.colors.primary)
           .rect(w * 0.04, h * 0.04, w * 0.92, h * 0.105)
@@ -294,20 +332,30 @@ export class HonorPdfService {
             medalR * 0.9,
           )
           .fill();
+        const titleGradient = doc
+          .linearGradient(0, h * 0.055, 0, h * 0.11)
+          .stop(0, "#fff0a8")
+          .stop(0.48, "#d9ad3f")
+          .stop(1, "#fff4c4");
         doc
           .font("OpenSans-Bold")
           .fontSize(Math.max(18, h * 0.032))
-          .fillColor("#e5bd55")
+          .fillColor(titleGradient)
           .text("VINH DANH", w * 0.2, h * 0.065, {
             width: w * 0.58,
             height: h * 0.04,
             align: "center",
           });
+        const subtitleGradient = doc
+          .linearGradient(0, h * 0.105, 0, h * 0.13)
+          .stop(0, "#fff0ad")
+          .stop(0.5, "#d3a638")
+          .stop(1, "#fff0ad");
         doc
           .font("OpenSans")
           .fontSize(Math.max(8, h * 0.012))
-          .fillColor("#f2d890")
-          .text("GHI NHẬN THÀNH TÍCH XUẤT SẮC", w * 0.2, h * 0.112, {
+          .fillColor(subtitleGradient)
+          .text("SINH VIÊN ĐẠT DANH HIỆU", w * 0.2, h * 0.112, {
             width: w * 0.58,
             height: h * 0.025,
             align: "center",
@@ -324,12 +372,12 @@ export class HonorPdfService {
       } else if (!background && templateType === "AVATAR_FRAME") {
         doc
           .save()
-          .lineWidth(Math.max(4, w * 0.012))
+          .lineWidth(Math.max(4, 8 * unit))
           .strokeColor(config.colors.primary)
           .rect(w * 0.025, h * 0.025, w * 0.95, h * 0.95)
           .stroke();
         doc
-          .lineWidth(Math.max(2, w * 0.006))
+          .lineWidth(Math.max(2, 4 * unit))
           .strokeColor(config.colors.accent)
           .rect(w * 0.045, h * 0.045, w * 0.91, h * 0.91)
           .stroke();
@@ -363,7 +411,7 @@ export class HonorPdfService {
       } else if (templateType === "ROSTER_POSTER") {
         doc
           .save()
-          .lineWidth(Math.max(2, w * 0.005))
+          .lineWidth(Math.max(2, 5 * unit))
           .strokeColor(config.colors.accent)
           .rect(w * 0.025, h * 0.02, w * 0.95, h * 0.96)
           .stroke();
@@ -517,7 +565,7 @@ export class HonorPdfService {
         if (b.shape === "CIRCLE") doc.restore();
         doc
           .save()
-          .lineWidth(Math.max(2, w * 0.004))
+          .lineWidth(Math.max(2, 4 * unit))
           .strokeColor(config.colors.accent);
         if (b.shape === "CIRCLE")
           doc
@@ -532,7 +580,7 @@ export class HonorPdfService {
           doc
             .rect(b.x * w, b.y * h, b.w * w, b.h * h)
             .stroke()
-            .lineWidth(Math.max(1, w * 0.0015))
+            .lineWidth(Math.max(1, 1.5 * unit))
             .strokeColor("#ffffff")
             .rect(
               (b.x + 0.004) * w,

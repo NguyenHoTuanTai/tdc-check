@@ -17,6 +17,7 @@ import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
 import { CurrentUser as CurrentUserType } from "../common/current-user";
 import { CurrentUser, Roles } from "../common/decorators";
+import { sniffImageMime } from "../honor-templates/honor-files.service";
 import {
   CreateHonorPublicationDto,
   HonorPublicationListQuery,
@@ -96,16 +97,7 @@ export class HonorPublicationsController {
     if (!["PNG", "JPG"].includes(dto.format ?? ""))
       throw new BadRequestException("Ảnh Canvas chỉ hỗ trợ PNG hoặc JPG.");
     const expectedMime = dto.format === "PNG" ? "image/png" : "image/jpeg";
-    const actualMime = file.buffer
-      .subarray(0, 8)
-      .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      ? "image/png"
-      : file.buffer[0] === 0xff &&
-          file.buffer[1] === 0xd8 &&
-          file.buffer[file.buffer.length - 2] === 0xff &&
-          file.buffer[file.buffer.length - 1] === 0xd9
-        ? "image/jpeg"
-        : "";
+    const actualMime = sniffImageMime(file.buffer);
     if (actualMime !== expectedMime)
       throw new BadRequestException(
         "Nội dung ảnh không khớp với định dạng đã chọn.",
