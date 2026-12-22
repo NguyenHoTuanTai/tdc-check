@@ -282,11 +282,11 @@ function TemplateEditor({ initial, onClose }: { initial: Template | null; onClos
           </div>
           <div className="honor-background-editor">
             <b>Ảnh nền</b>
-            <span className="sub">PNG, JPEG hoặc WebP; tối đa 500KB.</span>
+            <span className="sub">PNG ho&#7863;c JPEG; t&#7889;i &#273;a 500KB.</span>
             {!saved && <span className="sub">Lưu mẫu trước để tải ảnh nền.</span>}
             {saved && <div className="row">
               <label className="btn honor-file-button">{saved.hasBackground ? 'Đổi ảnh nền' : 'Tải ảnh nền'}
-                <input hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+                <input hidden type="file" accept="image/png,image/jpeg" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
               {saved.hasBackground && <button type="button" className="btn danger" onClick={removeBg}>Gỡ ảnh nền</button>}
             </div>}
@@ -331,5 +331,5 @@ function HonorTemplateCanvasPreview({layout,type,config,data,bgUrl}:{layout:Hono
     }).catch(()=>{});
     return()=>{cancelled=true;};
   },[layout,type,config,data,bgUrl]);
-  return <div className="honor-canvas-wrap" style={{boxShadow:'0 6px 24px rgba(15,30,60,0.18)',borderRadius:4,overflow:'hidden',background:'#fff'}}><canvas ref={canvasRef} width={size.width} height={size.height} aria-label="Xem tr??c m?u vinh danh" style={{display:'block',width:'100%',height:'auto'}}/></div>;
+  return <div className="honor-canvas-wrap" style={{boxShadow:'0 6px 24px rgba(15,30,60,0.18)',borderRadius:4,overflow:'hidden',background:'#fff'}}><canvas ref={canvasRef} width={size.width} height={size.height} aria-label="Xem tr&#432;&#7899;c m&#7851;u vinh danh" style={{display:'block',width:'100%',height:'auto'}}/></div>;
 }

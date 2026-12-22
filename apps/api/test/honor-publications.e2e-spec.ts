@@ -54,5 +54,36 @@ describe('Honor publications', () => {
     expect(photos).toEqual([{ mssv: '2212345678', mime_type: 'image/png' }]);
     const log = await ds.query("SELECT action FROM audit_logs WHERE entity = 'honor_publication' AND entity_id = ?", [created.body.id]);
     expect(log.map((x: { action: string }) => x.action)).toEqual(['HONOR_PUBLICATION_CREATE', 'HONOR_PUBLICATION_DOWNLOAD']);
+    const filtered = await as(app, admin).get(`${url}?q=2212345678&format=PDF&from=2020-01-01&to=2099-12-31`).expect(200);
+    expect(filtered.body.total).toBe(1);
+    expect(filtered.body.items[0].id).toBe(created.body.id);
+    await as(app, admin).get(`${url}?from=2026-12-31&to=2026-01-01`).expect(400);
   });
+
+  it("stores and serves the exact PNG rendered by the browser Canvas", async () => {
+    const made = await as(app, admin).post(templateUrl).send(template).expect(201);
+    await request(app.getHttpServer()).patch('/api/honor-student-profiles/2212345678').set('Authorization', `Bearer ${admin.token}`).field('className', 'CNTT22A').expect(200);
+    const payload = { templateId: made.body.id, academicYear: '2025-2026', awardTitle: 'Test Canvas', format: 'PNG', students: [{ mssv: '2212345678' }] };
+    const created = await as(app, admin).post(`${url}/rendered`).field('payload', JSON.stringify(payload)).attach('file', PNG, { filename: 'honor.png', contentType: 'image/png' }).expect(201);
+    const downloaded = await request(app.getHttpServer()).get(`${url}/${created.body.id}/file`).set('Authorization', `Bearer ${admin.token}`).buffer(true).parse((res, callback) => {
+      const chunks: Buffer[] = []; res.on('data', (chunk: Buffer) => chunks.push(chunk)); res.on('end', () => callback(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect((downloaded.body as Buffer).equals(PNG)).toBe(true);
+    const stored = await ds.query('SELECT output_format FROM honor_publications WHERE id = ?', [created.body.id]);
+    expect(stored[0].output_format).toBe('PNG');
+  });
+
+  it("rejects an image whose file signature differs from its declared format", async () => {
+    const made = await as(app, admin).post(templateUrl).send(template).expect(201);
+    const payload = { templateId: made.body.id, academicYear: '2025-2026', awardTitle: 'Invalid', format: 'JPG', students: [{ mssv: '2212345678' }] };
+    await as(app, admin).post(`${url}/rendered`).field('payload', JSON.stringify(payload)).attach('file', PNG, { filename: 'image.jpg', contentType: 'image/jpeg' }).expect(400);
+  });
+
+  it("restricts Studio and student-photo APIs to SCHOOL_ADMIN", async () => {
+    await makeUser(ds, { email: 'manager@tdc.edu.vn', role: 'FACULTY_MANAGER', unit: 'CNTT' });
+    const manager = await login(app, 'manager@tdc.edu.vn');
+    await as(app, manager).get(url).expect(403);
+    await as(app, manager).get('/api/honor-student-profiles/2212345678').expect(403);
+  });
+
 });
