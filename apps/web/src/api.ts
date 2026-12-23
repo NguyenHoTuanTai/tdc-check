@@ -89,7 +89,9 @@ export function setSessionLostHandler(fn: () => void) {
 
 async function toError(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null);
-  return new ApiError(res.status, body?.code ?? 'ERROR', body?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.');
+  const details = Array.isArray(body?.details) ? body.details.map((item: { field?: string; message?: string }) => [item.field, item.message].filter(Boolean).join(': ')).join(' · ') : '';
+  const message = [body?.message ?? 'Có lỗi xảy ra, vui lòng thử lại.', details].filter(Boolean).join(' — ');
+  return new ApiError(res.status, body?.code ?? 'ERROR', message);
 }
 
 // gop nhieu request cung luc het han thanh mot lan refresh (token xoay vong, goi 2 lan se that bai)
@@ -118,7 +120,8 @@ async function send(path: string, init: RequestInit, retry = true): Promise<Resp
 }
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await send(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  const requestBody = body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body);
+  const res = await send(path, { method, body: requestBody });
   if (!res.ok) throw await toError(res);
   return res.status === 204 ? (undefined as T) : res.json();
 }
@@ -129,9 +132,24 @@ export async function apiForm<T>(method: 'POST' | 'PUT', path: string, form: For
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+export async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const body = new FormData();
+  body.append('file', file);
+  const res = await send(path, { method: 'POST', body });
+  if (!res.ok) throw await toError(res);
+  return res.json();
+}
+
 // anh QR / minh chung can header Authorization nen tai ve dang blob roi tao object URL
 export async function fetchBlobUrl(path: string): Promise<string> {
   const res = await send(path, {});
+  if (!res.ok) throw await toError(res);
+  return URL.createObjectURL(await res.blob());
+}
+
+export async function apiBlobUrl(method: string, path: string, body?: unknown): Promise<string> {
+  const requestBody = body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body);
+  const res = await send(path, { method, body: requestBody });
   if (!res.ok) throw await toError(res);
   return URL.createObjectURL(await res.blob());
 }

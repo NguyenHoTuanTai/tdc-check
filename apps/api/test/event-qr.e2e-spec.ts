@@ -203,7 +203,7 @@ describe('Ma QR cua su kien', () => {
       expect(Buffer.compare(png.body, out.body)).not.toBe(0); // hai ma khac nhau
       const normal = await create(admin);
       await as(app, admin).get(`/api/admin/events/${normal.id}/qr.png?purpose=CHECKOUT`).expect(404);
-    });
+    }, 90_000); // tao hai PNG trong moi truong Jest tren Windows co the mat hon 30 giay
 
     it('PDF A4: dung dinh dang, ten tep co dinh, 1 trang, tieu de tieng Viet / rat dai / ky tu la khong gay loi', async () => {
       const titles = [

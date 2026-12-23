@@ -81,7 +81,7 @@ describe('Xuat Excel diem danh theo su kien', () => {
     ]);
     await w.ds.query('UPDATE attendances SET user_agent = NULL WHERE id = ?', [b.attendance.id]);
     await as(app, w.admin).post(`/api/admin/events/${ev.id}/attendances`).send({
-      mssv: '24211TM7003', fullName: 'Them tay', facultyUnitId: w.faculty, checkinAt: new Date().toISOString(), reason: 'Quen quet ma',
+      mssv: '24211TM7003', fullName: 'Them tay', facultyUnitId: w.faculty, reason: 'Quen quet ma',
     }).expect(201);
 
     const ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);

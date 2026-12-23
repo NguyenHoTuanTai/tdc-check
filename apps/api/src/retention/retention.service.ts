@@ -1,6 +1,7 @@
 // Ha tang luu tru du lieu:
 // 1. Sau data_retention_months thang: xoa du lieu dinh vi / mang cua luot diem danh (giu MSSV, ho ten, ket qua duyet).
 // 2. Sau honor_evidence_retention_months thang (mac dinh 24 thang = 2 nam): xoa anh minh chung tuyen duong qua han.
+// 3. Sau HONOR_RETENTION_MONTHS (24 thang = 2 nam): xoa ban ghi phat hanh an pham vinh danh (honor_publications) va tep dinh kem.
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
@@ -12,6 +13,7 @@ import { HonorCriterionStatus, HonorReviewLog } from '../honors/entities';
 import { SettingsService } from '../settings/settings.service';
 
 const BATCH = 1000;
+const HONOR_RETENTION_MONTHS = 24;
 const FIRST_RUN_MS = 5 * 60_000;
 const EVERY_MS = 24 * 3600_000;
 export const DEFAULT_HONOR_EVIDENCE_RETENTION_MONTHS = 24;
@@ -20,7 +22,7 @@ interface ExpiredEvidenceRow {
   evidenceId: string;
   fileId: string;
   caption: string | null;
-  logicalPath: string;
+  logicalPath: string | null;
   applicationId: string;
   criterionId: string;
   reviewStatus: HonorCriterionStatus;
@@ -58,6 +60,8 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
         .then(async () => {
           const att = await this.purgeAttendanceLocations();
           if (att > 0) this.log.log(`Da xoa du lieu dinh vi cua ${att} luot diem danh qua han luu tru`);
+          const pub = await this.deleteExpiredHonorPublications(new Date());
+          if (pub > 0) this.log.log(`Da xoa ${pub} ban ghi phat hanh vinh danh qua han luu tru`);
           const ev = await this.purgeExpiredHonorEvidences();
           if (ev > 0) this.log.log(`Da tu dong xoa ${ev} anh minh chung tuyen duong qua han luu tru`);
         })
@@ -75,11 +79,17 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     await this.running;
   }
 
-  // Tra so luot da xoa du lieu dinh vi (dong thoi don anh minh chung tuyen duong qua han). Chay lai nhieu lan van an toan.
+  // Tra so ban ghi diem danh + phat hanh vinh danh da don (dong thoi don anh minh chung qua han). Chay lai nhieu lan van an toan.
   async run(now = new Date()): Promise<number> {
-    const att = await this.purgeAttendanceLocations(now);
+    let total = 0;
+    try {
+      total += await this.purgeAttendanceLocations(now);
+    } catch (error) {
+      this.log.error(`Khong the don du lieu vi tri diem danh: ${String(error)}`);
+    }
+    total += await this.deleteExpiredHonorPublications(now);
     await this.purgeExpiredHonorEvidences(now);
-    return att;
+    return total;
   }
 
   private async purgeAttendanceLocations(now = new Date()): Promise<number> {
@@ -97,6 +107,25 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       const n = Number(r.affectedRows ?? 0);
       total += n;
       if (n < BATCH) return total;
+    }
+  }
+
+  // Keep published honor products and their snapshots for exactly two calendar years.
+  // Cascading foreign keys remove the stored output and portrait snapshots with each row.
+  private async deleteExpiredHonorPublications(now: Date): Promise<number> {
+    const cutoff = monthsAgo(now, HONOR_RETENTION_MONTHS);
+    let total = 0;
+    for (;;) {
+      const result = await this.ds.query(
+        `DELETE FROM honor_publications
+         WHERE created_at < ?
+         ORDER BY created_at
+         LIMIT ${BATCH}`,
+        [cutoff],
+      );
+      const count = Number(result.affectedRows ?? 0);
+      total += count;
+      if (count < BATCH) return total;
     }
   }
 
@@ -143,7 +172,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
            WHERE id IN (${filePh})
              AND NOT EXISTS (SELECT 1 FROM honor_evidences he WHERE he.file_id = honor_files.id)
              AND NOT EXISTS (SELECT 1 FROM honor_profiles hp WHERE hp.portrait_file_id = honor_files.id)
-             AND NOT EXISTS (SELECT 1 FROM honor_templates ht WHERE ht.bg_file_id = honor_files.id)`,
+             AND NOT EXISTS (SELECT 1 FROM honor_templates ht WHERE ht.background_file_id = honor_files.id)`,
           fileIds,
         );
 
@@ -155,7 +184,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
             actorId: null,
             fromStatus: r.reviewStatus,
             toStatus: r.reviewStatus,
-            comment: `Tự động xóa ảnh minh chứng quá hạn ${months} tháng: ${r.caption || r.logicalPath.split('/').pop() || 'minh-chung'}`.slice(0, 1000),
+            comment: `Tự động xóa ảnh minh chứng quá hạn ${months} tháng: ${r.caption || r.logicalPath?.split('/').pop() || 'minh-chung'}`.slice(0, 1000),
             createdAt: now,
           }),
         );

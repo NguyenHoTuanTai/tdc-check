@@ -21,6 +21,8 @@ import { StudentsModule } from './students/students.module';
 import { UnitsModule } from './units/units.module';
 import { UsersModule } from './users/users.module';
 import { RetentionModule } from './retention/retention.module';
+import { HonorTemplatesModule } from './honor-templates/honor-templates.module';
+import { HonorPublicationsModule } from './honor-publications/honor-publications.module';
 
 @Module({
   imports: [
@@ -47,6 +49,8 @@ import { RetentionModule } from './retention/retention.module';
     StudentsModule,
     ReportsModule,
     DashboardModule,
+    HonorTemplatesModule,
+    HonorPublicationsModule,
   ],
   controllers: [HealthController],
 })

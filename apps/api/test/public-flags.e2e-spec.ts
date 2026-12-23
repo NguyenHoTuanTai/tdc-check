@@ -111,12 +111,12 @@ describe('Luat gan co chay nen', () => {
       const b = await openEvent(w);
       const cookie = await deviceCookie(app, a.token);
       await postCheckin(app, cookie, checkinBody(w, a.token, { mssv: '24211TM4001' })).expect(201);
-      await w.ds.query('UPDATE student_devices SET first_seen_at = NOW(3) - INTERVAL 200 DAY'); // ngoai 180 ngay
+      await w.ds.query('UPDATE student_devices SET first_seen_at = UTC_TIMESTAMP(3) - INTERVAL 200 DAY'); // ngoai 180 ngay
       const later = (await postCheckin(app, cookie, checkinBody(w, b.token, { mssv: '24211TM4999' })).expect(201)).body.attendance;
       await runWorker(app);
       expect(await flags(later.id)).toEqual([]);
       await as(app, w.admin).patch('/api/admin/settings').send({ device_mssv_window_days: 365 }).expect(200);
-      await w.ds.query("UPDATE attendance_jobs SET status = 'PENDING', run_at = NOW(3)");
+      await w.ds.query("UPDATE attendance_jobs SET status = 'PENDING', run_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND");
       await runWorker(app);
       expect(await flags(later.id)).toEqual(['DEVICE_MULTI_MSSV']);
     });
@@ -202,7 +202,7 @@ describe('Luat gan co chay nen', () => {
     it('luot da huy: viec xong, khong gan co', async () => {
       const ev = await openEvent(w);
       const a = await checkinAs(w, ev.token, { mssv: '24211TM7100' });
-      await w.ds.query('UPDATE attendances SET voided_at = NOW(3), void_reason = ? WHERE id = ?', ['huy thu', a.attendance.id]);
+      await w.ds.query('UPDATE attendances SET voided_at = UTC_TIMESTAMP(3), void_reason = ? WHERE id = ?', ['huy thu', a.attendance.id]);
       await runWorker(app);
       expect(await flags(a.attendance.id)).toEqual([]);
       expect((await jobs())[0].status).toBe('DONE');
@@ -219,7 +219,7 @@ describe('Luat gan co chay nen', () => {
         expect(j).toMatchObject({ status: 'PENDING', attempts: 1 });
         expect(await flags(a.attendance.id)).toEqual([]);
         spy.mockRestore();
-        await w.ds.query('UPDATE attendance_jobs SET run_at = NOW(3) - INTERVAL 1 SECOND');
+        await w.ds.query('UPDATE attendance_jobs SET run_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND');
         await runWorker(app);
         [j] = (await jobs());
         expect(j.status).toBe('DONE');
@@ -232,7 +232,7 @@ describe('Luat gan co chay nen', () => {
       const spy2 = jest.spyOn(app.get(SettingsService), 'get').mockRejectedValue(Object.assign(new Error('x'), { code: 'BOOM' }));
       try {
         for (let i = 0; i < 6; i++) {
-          await w.ds.query("UPDATE attendance_jobs SET run_at = NOW(3) - INTERVAL 1 SECOND WHERE status = 'PENDING'");
+          await w.ds.query("UPDATE attendance_jobs SET run_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE status = 'PENDING'");
           await runWorker(app);
         }
       } finally {

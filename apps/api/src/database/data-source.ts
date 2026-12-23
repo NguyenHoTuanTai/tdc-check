@@ -7,6 +7,12 @@ import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { SystemSetting } from '../settings/entities/system-setting.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { Appeal } from '../appeals/appeal.entity';
+import { HonorFile } from '../honor-templates/honor-file.entity';
+import { HonorTemplate } from '../honor-templates/honor-template.entity';
+import { HonorPublication } from '../honor-publications/honor-publication.entity';
+import { HonorStudentProfile } from '../honor-publications/honor-student-profile.entity';
+import { HonorPublicationPhoto } from '../honor-publications/honor-publication-photo.entity';
+import { HonorPublicationArtifact } from '../honor-publications/honor-publication-artifact.entity';
 import { Event } from '../events/entities/event.entity';
 import { EventQrToken } from '../events/entities/event-qr-token.entity';
 import { EventFacultyView } from '../events/entities/event-faculty-view.entity';
@@ -27,11 +33,9 @@ import {
   ActivityCoUnit, ActivityEvent, ActivityLink, ActivityVersion, Comment, Notification, WorkflowAction,
 } from '../activities/entities/activity-parts.entity';
 import {
-  HonorApplication, HonorCriterion, HonorCriterionEntry, HonorEvidence, HonorFile,
-  HonorProfile, HonorPublication, HonorReviewLog, HonorTemplate, HonorTitle,
+  HonorApplication, HonorCriterion, HonorCriterionEntry, HonorEvidence, HonorProfile, HonorReviewLog, HonorTitle,
 } from '../honors/entities';
 import { AddActivities1793800000000 } from './migrations/1793800000000-add-activities';
-import { AddHonors1794000000000 } from './migrations/1794000000000-add-honors';
 import { HonorEvidenceRetentionSetting1794050000000 } from './migrations/1794050000000-honor-evidence-retention-setting';
 import { InitSchema1793495899423 } from './migrations/1793495899423-init-schema';
 import { AddEvents1793500640024 } from './migrations/1793500640024-add-events';
@@ -40,19 +44,26 @@ import { EventFacultyViewMode1793502499621 } from './migrations/1793502499621-ev
 import { AddAttendance1793600000000 } from './migrations/1793600000000-add-attendance';
 import { AddAppeals1793700000000 } from './migrations/1793700000000-add-appeals';
 import { StudentProfileLock1793900000000 } from './migrations/1793900000000-student-profile-lock';
+import { AddHonorTemplates1794800000000 } from './migrations/1794800000000-add-honor-templates';
+import { AddHonorPublications1794900000000 } from './migrations/1794900000000-add-honor-publications';
+import { AddHonorStudentProfiles1795000000000 } from './migrations/1795000000000-add-honor-student-profiles';
+import { AddHonorPublicationPhotos1795100000000 } from './migrations/1795100000000-add-honor-publication-photos';
+import { IntegrateHonorsFoundation1795200000000 } from './migrations/1795200000000-integrate-honors-foundation';
+import { AddHonorPublicationArtifacts1795300000000 } from './migrations/1795300000000-add-honor-publication-artifacts';
 
 export const ENTITIES = [
   Unit, AdminUser, RefreshToken, SystemSetting, AuditLog, Event, EventQrToken, EventFacultyView,
   Device, Student, StudentDevice, Attendance, AttendanceFlag, AttendanceEdit, AttendanceJob, EventCounter, EventCodeFailure, Appeal,
   AcademicYear, ActivityCategory, ActivityCodeSequence, Activity, ActivityLink, ActivityCoUnit, ActivityEvent, ActivityVersion,
-  WorkflowAction, Comment, Notification,
-  HonorFile, HonorProfile, HonorTitle, HonorCriterion, HonorApplication, HonorCriterionEntry, HonorEvidence, HonorReviewLog,
-  HonorTemplate, HonorPublication,
+  WorkflowAction, Comment, Notification, HonorFile, HonorTemplate, HonorPublication, HonorStudentProfile, HonorPublicationPhoto, HonorPublicationArtifact,
+  HonorProfile, HonorTitle, HonorCriterion, HonorApplication, HonorCriterionEntry, HonorEvidence, HonorReviewLog,
 ];
 export const MIGRATIONS = [
   InitSchema1793495899423, AddEvents1793500640024, AddEventFacultyView1793501916085, EventFacultyViewMode1793502499621,
   AddAttendance1793600000000, AddAppeals1793700000000, AddActivities1793800000000, StudentProfileLock1793900000000,
-  AddHonors1794000000000, HonorEvidenceRetentionSetting1794050000000,
+  HonorEvidenceRetentionSetting1794050000000,
+  AddHonorTemplates1794800000000, AddHonorPublications1794900000000, AddHonorStudentProfiles1795000000000, AddHonorPublicationPhotos1795100000000,
+  IntegrateHonorsFoundation1795200000000, AddHonorPublicationArtifacts1795300000000,
 ];
 
 export function buildDbOptions(env: AppEnv): DataSourceOptions {
