@@ -879,15 +879,31 @@ export class HonorsService {
     dto: ReviewCriterionDto,
   ) {
     const now = new Date();
-    const { app, profile, title, criterion } = await this.loadAppAndCriterion(applicationId, criterionId, { actor });
+    const { profile, title, criterion } = await this.loadAppAndCriterion(applicationId, criterionId, { actor });
     if (title.lockedAt) throw Err.conflict('HONOR_LOCKED', 'Danh hiệu đã khóa sổ, không thể xét duyệt.');
 
-    const entry = await this.ds.getRepository(HonorCriterionEntry).findOne({
-      where: { applicationId, criterionId },
-    });
-    if (!entry) throw Err.notFound('nội dung tiêu chí trong hồ sơ');
-
+    let entryBeforeStatus = '';
+    let entryId = '';
     await this.ds.transaction(async (m) => {
+      const lockedApp = await m.findOne(HonorApplication, {
+        where: { id: applicationId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedApp) throw Err.notFound('hồ sơ tuyên dương');
+      if (lockedApp.status === 'DRAFT' || lockedApp.status === 'APPROVED' || lockedApp.status === 'REJECTED') {
+        throw Err.conflict(
+          'APPLICATION_NOT_REVIEWABLE',
+          'Không thể chấm tiêu chí khi hồ sơ đang ở bản nháp hoặc đã có quyết định cuối.',
+        );
+      }
+
+      const entry = await m.findOne(HonorCriterionEntry, {
+        where: { applicationId, criterionId },
+      });
+      if (!entry) throw Err.notFound('nội dung tiêu chí trong hồ sơ');
+      entryBeforeStatus = entry.reviewStatus;
+      entryId = entry.id;
+
       await m.update(HonorCriterionEntry, { id: entry.id }, {
         reviewStatus: dto.status,
         reviewNote: dto.reviewNote ?? null,
@@ -897,10 +913,13 @@ export class HonorsService {
 
       const entries = await m.find(HonorCriterionEntry, { where: { applicationId } });
       const hasNeedsInfo = entries.some((e) => (e.id === entry.id ? dto.status : e.reviewStatus) === 'NEEDS_INFO');
-      if (hasNeedsInfo) {
+      let nextAppStatus: HonorApplicationStatus = lockedApp.status;
+      if (hasNeedsInfo && lockedApp.status !== 'NEEDS_INFO') {
+        nextAppStatus = 'NEEDS_INFO';
         await m.update(HonorApplication, { id: applicationId }, { status: 'NEEDS_INFO' });
-      } else if (app.status === 'NEEDS_INFO' || app.status === 'DRAFT') {
-        await m.update(HonorApplication, { id: applicationId }, { status: 'SUBMITTED', submittedAt: app.submittedAt ?? now });
+      } else if (!hasNeedsInfo && lockedApp.status === 'NEEDS_INFO') {
+        nextAppStatus = 'SUBMITTED';
+        await m.update(HonorApplication, { id: applicationId }, { status: 'SUBMITTED', submittedAt: lockedApp.submittedAt ?? now });
       }
 
       await m.insert(HonorReviewLog, {
@@ -914,12 +933,28 @@ export class HonorsService {
         createdAt: now,
       });
 
+      if (nextAppStatus !== lockedApp.status) {
+        await m.insert(HonorReviewLog, {
+          id: randomUUID(),
+          applicationId,
+          criterionId: null,
+          actorId: actor.id,
+          fromStatus: lockedApp.status,
+          toStatus: nextAppStatus,
+          comment:
+            nextAppStatus === 'NEEDS_INFO'
+              ? 'Tự động chuyển trạng thái do có tiêu chí cần bổ sung'
+              : 'Tự động chuyển trạng thái do không còn tiêu chí cần bổ sung',
+          createdAt: now,
+        });
+      }
+
       const recipients =
         dto.status === 'NEEDS_INFO'
-          ? await this.notifyFacultyAndAdmins(m, app.facultyUnitId)
+          ? await this.notifyFacultyAndAdmins(m, lockedApp.facultyUnitId)
           : actor.role === 'FACULTY_MANAGER'
             ? await this.notify.admins(m)
-            : await this.notify.unitManagers(m, app.facultyUnitId);
+            : await this.notify.unitManagers(m, lockedApp.facultyUnitId);
       const statusLabel = dto.status === 'PASSED' ? 'ĐẠT' : dto.status === 'FAILED' ? 'CHƯA ĐẠT' : 'BỔ SUNG THÔNG TIN';
       await this.notify.send(
         m,
@@ -932,8 +967,8 @@ export class HonorsService {
       );
     });
 
-    await this.audit.log(actor, 'HONOR_CRITERION_REVIEW', 'honor_criterion_entry', entry.id, {
-      before: { reviewStatus: entry.reviewStatus },
+    await this.audit.log(actor, 'HONOR_CRITERION_REVIEW', 'honor_criterion_entry', entryId, {
+      before: { reviewStatus: entryBeforeStatus },
       after: { reviewStatus: dto.status, reviewNote: dto.reviewNote ?? null },
     });
     return this.getApplicationForAdmin(actor, applicationId);
@@ -1026,36 +1061,61 @@ export class HonorsService {
 
   async decideApplication(actor: CurrentUser, applicationId: string, dto: DecideApplicationDto) {
     const now = new Date();
-    const app = await this.ds.getRepository(HonorApplication).findOne({
+    const appMeta = await this.ds.getRepository(HonorApplication).findOne({
       where: { id: applicationId },
       relations: { profile: true, title: true },
     });
-    if (!app || !app.title || !app.profile) throw Err.notFound('hồ sơ tuyên dương');
-    if (app.title.lockedAt) throw Err.conflict('HONOR_LOCKED', 'Danh hiệu đã khóa sổ, không thể thay đổi quyết định.');
+    if (!appMeta || !appMeta.title || !appMeta.profile) throw Err.notFound('hồ sơ tuyên dương');
+    if (appMeta.title.lockedAt) throw Err.conflict('HONOR_LOCKED', 'Danh hiệu đã khóa sổ, không thể thay đổi quyết định.');
 
-    if (dto.decision === 'APPROVED') {
-      const [criteria, entries] = await Promise.all([
-        this.ds.getRepository(HonorCriterion).find({ where: { titleId: app.titleId } }),
-        this.ds.getRepository(HonorCriterionEntry).find({ where: { applicationId } }),
-      ]);
-      const entriesByCrit = new Map(entries.map((e) => [e.criterionId, e]));
-      const failedHard = criteria.filter((c) => {
-        if (!c.isHard) return false;
-        const entry = entriesByCrit.get(c.id);
-        return !entry || entry.reviewStatus !== 'PASSED';
-      });
-      if (failedHard.length > 0) {
-        const names = failedHard.map((c) => c.name).join(', ');
-        throw Err.conflict(
-          'REQUIRED_CRITERIA_NOT_PASSED',
-          `Chưa đạt đủ điều kiện tiêu chí cứng: ${names}.`,
-        );
-      }
-    }
-
-    const nextHighlight = dto.honorHighlight !== undefined ? dto.honorHighlight : app.honorHighlight;
+    let beforeStatus: HonorApplicationStatus = appMeta.status;
+    let beforeHighlight: string | null = appMeta.honorHighlight;
+    let nextHighlight: string | null = appMeta.honorHighlight;
 
     await this.ds.transaction(async (m) => {
+      const lockedApp = await m.findOne(HonorApplication, {
+        where: { id: applicationId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedApp) throw Err.notFound('hồ sơ tuyên dương');
+
+      if (lockedApp.status !== 'SUBMITTED' && lockedApp.status !== 'FACULTY_REVIEWED' && lockedApp.status !== 'NEEDS_INFO') {
+        throw Err.conflict(
+          'APPLICATION_NOT_DECIDABLE',
+          'Chỉ có thể kết luận hồ sơ đã nộp và chưa có quyết định cuối.',
+        );
+      }
+      if (lockedApp.status === 'NEEDS_INFO' && dto.decision === 'APPROVED') {
+        throw Err.conflict(
+          'APPLICATION_NEEDS_INFO',
+          'Hồ sơ đang yêu cầu bổ sung thông tin, không thể chốt Đạt.',
+        );
+      }
+
+      if (dto.decision === 'APPROVED') {
+        const [criteria, entries] = await Promise.all([
+          m.find(HonorCriterion, { where: { titleId: lockedApp.titleId } }),
+          m.find(HonorCriterionEntry, { where: { applicationId } }),
+        ]);
+        const entriesByCrit = new Map(entries.map((e) => [e.criterionId, e]));
+        const failedHard = criteria.filter((c) => {
+          if (!c.isHard) return false;
+          const entry = entriesByCrit.get(c.id);
+          return !entry || entry.reviewStatus !== 'PASSED';
+        });
+        if (failedHard.length > 0) {
+          const names = failedHard.map((c) => c.name).join(', ');
+          throw Err.conflict(
+            'REQUIRED_CRITERIA_NOT_PASSED',
+            `Chưa đạt đủ điều kiện tiêu chí cứng: ${names}.`,
+          );
+        }
+      }
+
+      beforeStatus = lockedApp.status;
+      beforeHighlight = lockedApp.honorHighlight;
+      nextHighlight = dto.honorHighlight !== undefined ? dto.honorHighlight : lockedApp.honorHighlight;
+
       await m.update(HonorApplication, { id: applicationId }, {
         status: dto.decision,
         reviewedAt: now,
@@ -1068,7 +1128,7 @@ export class HonorsService {
         applicationId,
         criterionId: null,
         actorId: actor.id,
-        fromStatus: app.status,
+        fromStatus: lockedApp.status,
         toStatus: dto.decision,
         comment: dto.note ?? null,
         createdAt: now,
@@ -1076,17 +1136,17 @@ export class HonorsService {
       const label = dto.decision === 'APPROVED' ? 'ĐẠT' : dto.decision === 'REJECTED' ? 'CHƯA ĐẠT' : 'BỔ SUNG THÔNG TIN';
       await this.notify.send(
         m,
-        await this.notifyFacultyAndAdmins(m, app.facultyUnitId),
+        await this.notifyFacultyAndAdmins(m, lockedApp.facultyUnitId),
         '',
         dto.decision === 'NEEDS_INFO' ? 'HONOR_NEED_SUPPLEMENT' : 'HONOR_DECIDED',
-        `Đoàn trường kết luận hồ sơ SV ${app.profile!.mssv} (${app.title!.name}): ${label}`,
+        `Đoàn trường kết luận hồ sơ SV ${appMeta.profile!.mssv} (${appMeta.title!.name}): ${label}`,
         'honor_application',
         applicationId,
       );
     });
 
     await this.audit.log(actor, 'HONOR_APPLICATION_DECIDE', 'honor_application', applicationId, {
-      before: { status: app.status, honorHighlight: app.honorHighlight },
+      before: { status: beforeStatus, honorHighlight: beforeHighlight },
       after: { status: dto.decision, note: dto.note ?? null, honorHighlight: nextHighlight },
     });
     return this.getApplicationForAdmin(actor, applicationId);
@@ -1129,6 +1189,16 @@ export class HonorsService {
       });
       if (stillNeed === 0) {
         await m.update(HonorApplication, { id: app.id }, { status: 'SUBMITTED', submittedAt: app.submittedAt ?? now });
+        await m.insert(HonorReviewLog, {
+          id: randomUUID(),
+          applicationId: app.id,
+          criterionId: null,
+          actorId: null,
+          fromStatus: 'NEEDS_INFO',
+          toStatus: 'SUBMITTED',
+          comment: 'Tự động chuyển trạng thái sau khi sinh viên bổ sung minh chứng',
+          createdAt: now,
+        });
       }
     }
     await this.notify.send(
