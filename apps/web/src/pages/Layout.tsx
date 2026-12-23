@@ -81,7 +81,16 @@ export function Layout() {
         <NavLink to="/sinh-vien">Hồ sơ sinh viên</NavLink>
         <NavLink to="/bao-cao">Báo cáo ĐRL</NavLink>
         <div className="group">Tuyên dương</div>
-        <NavLink to="/tuyen-duong">Hồ sơ tuyên dương</NavLink>
+        <NavLink
+          to="/tuyen-duong"
+          className={() =>
+            pathname === '/tuyen-duong' || pathname.startsWith('/tuyen-duong/ho-so/')
+              ? 'active'
+              : undefined
+          }
+        >
+          Hồ sơ tuyên dương
+        </NavLink>
         {user.role === 'SCHOOL_ADMIN' && (
           <>
             <div className="group">Hệ thống</div>
