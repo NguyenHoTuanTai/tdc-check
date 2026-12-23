@@ -29,11 +29,30 @@ export type HonorStudentProfile = {
   hasPhoto: boolean;
 };
 export type HonorOverride = {
-  fullName?: string;
-  className?: string;
-  faculty?: string;
-  awardTitle?: string;
   achievementContent?: string;
+};
+export type HonorStudioTitle = {
+  id: string;
+  code: string;
+  name: string;
+  academicYearId: string;
+  academicYearName?: string | null;
+  lockedAt?: string | null;
+};
+export type HonorApprovedApplication = {
+  id: string;
+  titleId: string;
+  titleCode: string;
+  titleName: string;
+  academicYearName?: string | null;
+  mssv: string;
+  fullName: string;
+  className: string;
+  facultyUnitId: string;
+  facultyName: string;
+  status: string;
+  honorHighlight?: string | null;
+  hasPortrait?: boolean;
 };
 
 export const HONOR_TYPE_LABEL: Record<HonorType, string> = {

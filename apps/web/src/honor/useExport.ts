@@ -5,25 +5,26 @@ import {
   HonorCanvasStudent,
   renderHonorCanvas,
 } from "./canvas-renderer";
-import { HonorOverride, HonorPublication, HonorTemplate } from "./types";
+import {
+  HonorApprovedApplication,
+  HonorOverride,
+  HonorPublication,
+  HonorTemplate,
+} from "./types";
 
 type ExportFormat = "PDF" | "PNG" | "JPG";
-type PublicationStudentOverride = {
-  mssv: string;
-  fullName?: string;
-  className?: string;
-  faculty?: string;
-  awardTitle?: string;
-  achievementContent: string;
+type PublicationStudentPayload = {
+  applicationId: string;
+  achievementContent?: string;
+  photoData?: string;
 };
 
 type UseExportOptions = {
   template: HonorTemplate | null;
-  selectedIds: string[];
+  selectedApps: HonorApprovedApplication[];
   students: HonorCanvasStudent[];
   overrides: Record<string, HonorOverride>;
-  academicYear: string;
-  awardTitle: string;
+  sessionPhotoData: Record<string, string>;
   format: ExportFormat;
   background?: CanvasImageSource;
   photos: Map<string, CanvasImageSource>;
@@ -37,49 +38,35 @@ export function useExport(options: UseExportOptions) {
   const [busy, setBusy] = useState(false);
   const previewUrls = useRef(new Set<string>());
   const publicationRows = useCallback(
-    (ids = options.selectedIds): PublicationStudentOverride[] =>
-      ids.map((mssv) => {
-        const override = options.overrides[mssv] ?? {};
+    (apps = options.selectedApps): PublicationStudentPayload[] =>
+      apps.map((app) => {
+        const override = options.overrides[app.id] ?? {};
+        const achievementContent =
+          override.achievementContent !== undefined
+            ? override.achievementContent.trim()
+            : (app.honorHighlight ?? "").trim();
+        const photoData = options.sessionPhotoData[app.mssv];
         return {
-          mssv,
-          ...(override.fullName?.trim()
-            ? { fullName: override.fullName.trim() }
-            : {}),
-          ...(override.className?.trim()
-            ? { className: override.className.trim() }
-            : {}),
-          ...(override.faculty?.trim()
-            ? { faculty: override.faculty.trim() }
-            : {}),
-          ...(override.awardTitle?.trim()
-            ? { awardTitle: override.awardTitle.trim() }
-            : {}),
-          achievementContent:
-            override.achievementContent?.trim() || "Thành tích tiêu biểu",
+          applicationId: app.id,
+          ...(achievementContent ? { achievementContent } : {}),
+          ...(photoData ? { photoData } : {}),
         };
       }),
-    [options.overrides, options.selectedIds],
+    [options.overrides, options.selectedApps, options.sessionPhotoData],
   );
 
   const body = useCallback(
     (format: ExportFormat) => ({
       templateId: options.template!.id,
-      academicYear: options.academicYear,
-      awardTitle: options.awardTitle,
       format,
       students: publicationRows(),
     }),
-    [
-      options.academicYear,
-      options.awardTitle,
-      options.template,
-      publicationRows,
-    ],
+    [options.template, publicationRows],
   );
 
   const previewPdf = useCallback(async () => {
-    if (!options.template || !options.selectedIds.length) {
-      options.onError("Chọn mẫu và ít nhất một sinh viên trước.");
+    if (!options.template || !options.selectedApps.length) {
+      options.onError("Chọn mẫu và ít nhất một hồ sơ đã đạt trước.");
       return;
     }
     const viewer = window.open("about:blank", "_blank");
@@ -132,26 +119,22 @@ export function useExport(options: UseExportOptions) {
   );
 
   const exportProduct = useCallback(async () => {
-    const {
-      template,
-      selectedIds,
-      academicYear,
-      awardTitle,
-      format,
-      students,
-    } = options;
-    if (!template || !selectedIds.length) {
-      options.onError("Chọn mẫu và ít nhất một sinh viên trước.");
+    const { template, selectedApps, format, students } = options;
+    if (!template || !selectedApps.length) {
+      options.onError("Chọn mẫu và ít nhất một hồ sơ đã đạt trước.");
       return;
     }
-    if (!academicYear.trim() || !awardTitle.trim()) {
-      options.onError("Nhập năm học và danh hiệu.");
+    const unapproved = selectedApps.find((app) => app.status !== "APPROVED");
+    if (unapproved) {
+      options.onError(
+        `Hồ sơ ${unapproved.mssv} chưa ở trạng thái ĐẠT (APPROVED).`,
+      );
       return;
     }
     if (
       template.type === "ROSTER_POSTER" &&
       format !== "PDF" &&
-      selectedIds.length > 36
+      selectedApps.length > 36
     ) {
       options.onError(
         "Poster ảnh hỗ trợ tối đa 36 sinh viên để nội dung còn rõ.",
@@ -174,16 +157,17 @@ export function useExport(options: UseExportOptions) {
       } else {
         const groups =
           template.type === "ROSTER_POSTER"
-            ? [selectedIds]
-            : selectedIds.map((mssv) => [mssv]);
-        for (const ids of groups) {
+            ? [selectedApps]
+            : selectedApps.map((app) => [app]);
+        for (const groupApps of groups) {
+          const groupMssvs = new Set(groupApps.map((a) => a.mssv));
           const exportCanvas = document.createElement("canvas");
           const context = exportCanvas.getContext("2d");
           if (!context) throw new Error("Trình duyệt không hỗ trợ Canvas.");
           await renderHonorCanvas(
             context,
             template,
-            students.filter((student) => ids.includes(student.mssv)),
+            students.filter((student) => groupMssvs.has(student.mssv)),
             {
               background: options.background,
               photos: options.photos,
@@ -194,7 +178,10 @@ export function useExport(options: UseExportOptions) {
           const formData = new FormData();
           formData.append(
             "payload",
-            JSON.stringify({ ...body(format), students: publicationRows(ids) }),
+            JSON.stringify({
+              ...body(format),
+              students: publicationRows(groupApps),
+            }),
           );
           formData.append("file", file, `honor.${format.toLowerCase()}`);
           const saved = await api<{ id: string }>(

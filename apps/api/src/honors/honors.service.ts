@@ -348,7 +348,11 @@ export class HonorsService {
               p.mssv, p.full_name AS fullName, a.class_name AS className,
               a.faculty_unit_id AS facultyUnitId, u.name AS facultyName,
               a.status, a.submitted_at AS submittedAt, a.reviewed_at AS reviewedAt,
-              a.honor_highlight AS honorHighlight, a.created_at AS createdAt
+              a.honor_highlight AS honorHighlight, a.created_at AS createdAt,
+              (p.portrait_file_id IS NOT NULL OR EXISTS (
+                SELECT 1 FROM honor_student_profiles sp
+                 WHERE sp.mssv = p.mssv AND sp.photo_mime_type IS NOT NULL
+              )) AS hasPortrait
          FROM honor_applications a
          JOIN honor_profiles p ON p.id = a.profile_id
          JOIN honor_titles t ON t.id = a.title_id
@@ -361,7 +365,11 @@ export class HonorsService {
     );
 
     return {
-      items: rows.map((r: any) => ({ ...r, isLocked: Boolean(Number(r.isLocked)) })),
+      items: rows.map((r: any) => ({
+        ...r,
+        isLocked: Boolean(Number(r.isLocked)),
+        hasPortrait: Boolean(Number(r.hasPortrait)),
+      })),
       total: Number(n),
       page: q.page,
       limit: q.limit,

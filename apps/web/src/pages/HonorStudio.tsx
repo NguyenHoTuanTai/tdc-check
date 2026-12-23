@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fetchBlobUrl, Page, StudentItem } from "../api";
+import { api, fetchBlobUrl, Page } from "../api";
 import {
   HonorCanvasStudent,
   getHonorCanvasSize,
@@ -16,10 +16,13 @@ import { usePublicationHistory } from "../honor/usePublicationHistory";
 import { useStudentPhotos } from "../honor/useStudentPhotos";
 import {
   academicYearLabel,
+  HonorApprovedApplication,
   HONOR_TYPE_LABEL as TYPE_LABEL,
   HonorOverride as Override,
+  HonorStudioTitle,
 } from "../honor/types";
 
+const PAGE_SIZE = 100;
 const sampleStudent: HonorCanvasStudent = {
   mssv: "23211TT3834",
   fullName: "Nguyễn Văn A",
@@ -31,20 +34,24 @@ const sampleStudent: HonorCanvasStudent = {
 };
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Có lỗi xảy ra.";
-const pageQuery = (q = "") =>
-  `/admin/students?page=1&limit=100${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
+const approvedAppsQuery = (titleId: string, page: number, q = "") =>
+  `/admin/honors/applications?status=APPROVED&titleId=${encodeURIComponent(titleId)}&page=${page}&limit=${PAGE_SIZE}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
 
 export function HonorStudio() {
   const [tab, setTab] = useState<"studio" | "history">("studio");
-  const [students, setStudents] = useState<StudentItem[]>([]);
-  const [studentCache, setStudentCache] = useState<Record<string, StudentItem>>(
-    {},
+  const [titles, setTitles] = useState<HonorStudioTitle[]>([]);
+  const [selectedTitleId, setSelectedTitleId] = useState("");
+  const [applications, setApplications] = useState<HonorApprovedApplication[]>(
+    [],
   );
+  const [appTotal, setAppTotal] = useState(0);
+  const [appPage, setAppPage] = useState(1);
+  const [appCache, setAppCache] = useState<
+    Record<string, HonorApprovedApplication>
+  >({});
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [academicYear, setAcademicYear] = useState("2026-2027");
-  const [awardTitle, setAwardTitle] = useState("Sinh viên tiêu biểu");
   const [format, setFormat] = useState<"PDF" | "PNG" | "JPG">("PDF");
   const [backgroundImage, setBackgroundImage] = useState<
     CanvasImageSource | undefined
@@ -60,12 +67,25 @@ export function HonorStudio() {
     selectedTemplate,
   } = useHonorTemplates(setError);
   const history = usePublicationHistory(setError);
-  const { profiles, photoFiles, photoImages, uploadPhoto } = useStudentPhotos(
-    selectedIds,
-    overrides,
-    setError,
-    setMessage,
+  const selectedTitle = useMemo(
+    () => titles.find((t) => t.id === selectedTitleId) ?? null,
+    [titles, selectedTitleId],
   );
+  const selectedApps = useMemo(
+    () =>
+      selectedIds
+        .map((id) => appCache[id])
+        .filter((a): a is HonorApprovedApplication => !!a),
+    [selectedIds, appCache],
+  );
+  const {
+    profiles,
+    photoFiles,
+    photoImages,
+    sessionPhotoData,
+    uploadPhoto,
+    clearSessionPhoto,
+  } = useStudentPhotos(selectedApps, setError, setMessage);
   const {
     items: publications,
     query: historyQuery,
@@ -82,26 +102,23 @@ export function HonorStudio() {
     setTo: setHistoryTo,
   } = history;
   const activeCanvasTemplate = selectedTemplate;
-  const selectedStudents = useMemo(
-    () =>
-      selectedIds
-        .map((id) => studentCache[id])
-        .filter((s): s is StudentItem => !!s),
-    [selectedIds, studentCache],
-  );
+  const awardTitle = selectedTitle?.name ?? sampleStudent.awardTitle;
+  const academicYear =
+    selectedTitle?.academicYearName ?? sampleStudent.academicYear ?? "";
   const canvasStudents = useMemo(() => {
-    const rows = selectedStudents.map((s): HonorCanvasStudent => {
-      const o = overrides[s.mssv] ?? {};
-      const p = profiles[s.mssv];
+    const rows = selectedApps.map((app): HonorCanvasStudent => {
+      const o = overrides[app.id] ?? {};
       return {
-        mssv: s.mssv,
-        fullName: o.fullName?.trim() || s.fullName,
-        className: o.className?.trim() || p?.className || "",
-        faculty: o.faculty?.trim() || s.faculty?.name || "",
-        awardTitle: o.awardTitle?.trim() || awardTitle,
-        academicYear: academicYearLabel(academicYear),
+        mssv: app.mssv,
+        fullName: app.fullName,
+        className: app.className,
+        faculty: app.facultyName,
+        awardTitle: app.titleName,
+        academicYear: academicYearLabel(app.academicYearName ?? academicYear),
         achievementContent:
-          o.achievementContent?.trim() || "Thành tích tiêu biểu",
+          o.achievementContent !== undefined
+            ? o.achievementContent.trim()
+            : (app.honorHighlight ?? "").trim(),
       };
     });
     return rows.length
@@ -113,7 +130,7 @@ export function HonorStudio() {
             academicYear: academicYearLabel(academicYear),
           },
         ];
-  }, [selectedStudents, overrides, profiles, awardTitle, academicYear]);
+  }, [selectedApps, overrides, awardTitle, academicYear]);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,15 +145,35 @@ export function HonorStudio() {
   }, []);
   useEffect(() => {
     let cancelled = false;
+    api<HonorStudioTitle[]>("GET", "/admin/honors")
+      .then((rows) => {
+        if (!cancelled) setTitles(Array.isArray(rows) ? rows : []);
+      })
+      .catch((e) => !cancelled && setError(errorText(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!selectedTitleId) {
+      setApplications([]);
+      setAppTotal(0);
+      return;
+    }
+    let cancelled = false;
     const timer = setTimeout(
       () =>
-        api<Page<StudentItem>>("GET", pageQuery(query))
+        api<Page<HonorApprovedApplication>>(
+          "GET",
+          approvedAppsQuery(selectedTitleId, appPage, query),
+        )
           .then((r) => {
             if (!cancelled) {
-              setStudents(r.items);
-              setStudentCache((s) => ({
-                ...s,
-                ...Object.fromEntries(r.items.map((x) => [x.mssv, x])),
+              setApplications(r.items);
+              setAppTotal(r.total);
+              setAppCache((c) => ({
+                ...c,
+                ...Object.fromEntries(r.items.map((x) => [x.id, x])),
               }));
             }
           })
@@ -147,7 +184,7 @@ export function HonorStudio() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [selectedTitleId, appPage, query]);
   useEffect(() => {
     let cancelled = false;
     let url = "";
@@ -183,29 +220,35 @@ export function HonorStudio() {
     photoImages,
     brandLogo,
   ]);
-  function toggleStudent(student: StudentItem) {
-    setStudentCache((old) => ({ ...old, [student.mssv]: student }));
+  function handleTitleChange(nextTitleId: string) {
+    setSelectedTitleId(nextTitleId);
+    setSelectedIds([]);
+    setOverrides({});
+    setQuery("");
+    setAppPage(1);
+    setError("");
+  }
+  function toggleApplication(app: HonorApprovedApplication) {
+    setAppCache((old) => ({ ...old, [app.id]: app }));
     setSelectedIds((old) => {
-      if (old.includes(student.mssv))
-        return old.filter((x) => x !== student.mssv);
+      if (old.includes(app.id)) return old.filter((x) => x !== app.id);
       if (old.length >= 200) {
         setError("Tối đa 200 sinh viên cho mỗi lần phát hành.");
         return old;
       }
       setError("");
-      return [...old, student.mssv];
+      return [...old, app.id];
     });
   }
-  function setOverride(mssv: string, key: keyof Override, value: string) {
-    setOverrides((old) => ({ ...old, [mssv]: { ...old[mssv], [key]: value } }));
+  function setOverride(appId: string, key: keyof Override, value: string) {
+    setOverrides((old) => ({ ...old, [appId]: { ...old[appId], [key]: value } }));
   }
   const { busy, previewPdf, exportProduct, downloadPublication } = useExport({
     template: selectedTemplate,
-    selectedIds,
+    selectedApps,
     students: canvasStudents,
     overrides,
-    academicYear,
-    awardTitle,
+    sessionPhotoData,
     format,
     background: backgroundImage,
     photos: photoImages,
@@ -277,20 +320,23 @@ export function HonorStudio() {
                 </select>
               </label>
               <label className="field">
-                Năm học
-                <input
-                  value={academicYear}
-                  maxLength={20}
-                  onChange={(e) => setAcademicYear(e.target.value)}
-                />
+                Danh hiệu
+                <select
+                  value={selectedTitleId}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                >
+                  <option value="">Chọn danh hiệu</option>
+                  {titles.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {t.academicYearName ? ` · ${t.academicYearName}` : ""}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="field">
-                Danh hiệu
-                <input
-                  value={awardTitle}
-                  maxLength={150}
-                  onChange={(e) => setAwardTitle(e.target.value)}
-                />
+                Năm học
+                <input value={selectedTitle?.academicYearName ?? ""} readOnly placeholder="Tự lấy theo danh hiệu" />
               </label>
               <label className="field">
                 Định dạng
@@ -309,17 +355,23 @@ export function HonorStudio() {
           </section>
           <div className="honor-studio-grid">
             <StudentPicker
-              students={students}
-              selectedStudents={selectedStudents}
+              hasTitle={!!selectedTitleId}
+              applications={applications}
+              selectedApps={selectedApps}
               selectedIds={selectedIds}
               profiles={profiles}
               overrides={overrides}
               photoFiles={photoFiles}
               query={query}
+              page={appPage}
+              total={appTotal}
+              pageSize={PAGE_SIZE}
               setQuery={setQuery}
-              toggleStudent={toggleStudent}
+              setPage={setAppPage}
+              toggleApplication={toggleApplication}
               setOverride={setOverride}
               onUploadPhoto={uploadPhoto}
+              onClearSessionPhoto={clearSessionPhoto}
             />
             <div>
               <CanvasPreview

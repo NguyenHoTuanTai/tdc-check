@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, fetchBlobUrl } from "../api";
+import { api, fetchBlobUrl } from "../api";
 import { loadHonorImage } from "./canvas-renderer";
-import { HonorOverride, HonorStudentProfile } from "./types";
+import { HonorApprovedApplication, HonorStudentProfile } from "./types";
 
 export function useStudentPhotos(
-  selectedIds: string[],
-  overrides: Record<string, HonorOverride>,
+  selectedApps: HonorApprovedApplication[],
   onError: (message: string) => void,
   onMessage: (message: string) => void,
 ) {
@@ -13,18 +12,26 @@ export function useStudentPhotos(
     {},
   );
   const [photoFiles, setPhotoFiles] = useState<Record<string, File>>({});
-  const [photoImages, setPhotoImages] = useState<
+  const [sessionPhotoData, setSessionPhotoData] = useState<
+    Record<string, string>
+  >({});
+  const [sessionPhotoImages, setSessionPhotoImages] = useState<
+    Map<string, CanvasImageSource>
+  >(new Map());
+  const [storedPhotoImages, setStoredPhotoImages] = useState<
     Map<string, CanvasImageSource>
   >(new Map());
 
+  const mssvKey = selectedApps.map((a) => a.mssv).join(",");
+
   useEffect(() => {
     let cancelled = false;
-    for (const mssv of selectedIds) {
-      if (!profiles[mssv]) {
-        api<HonorStudentProfile>("GET", `/honor-student-profiles/${mssv}`)
+    for (const app of selectedApps) {
+      if (!profiles[app.mssv]) {
+        api<HonorStudentProfile>("GET", `/honor-student-profiles/${app.mssv}`)
           .then((profile) => {
             if (!cancelled)
-              setProfiles((current) => ({ ...current, [mssv]: profile }));
+              setProfiles((current) => ({ ...current, [app.mssv]: profile }));
           })
           .catch(() => {});
       }
@@ -32,13 +39,14 @@ export function useStudentPhotos(
     return () => {
       cancelled = true;
     };
-  }, [profiles, selectedIds]);
+  }, [profiles, mssvKey]);
 
   useEffect(() => {
     let cancelled = false;
     const objectUrls: string[] = [];
+    const mssvs = Array.from(new Set(selectedApps.map((a) => a.mssv)));
     Promise.all(
-      selectedIds.map(async (mssv) => {
+      mssvs.map(async (mssv) => {
         try {
           const url = await fetchBlobUrl(
             `/honor-student-profiles/${mssv}/photo`,
@@ -46,7 +54,7 @@ export function useStudentPhotos(
           objectUrls.push(url);
           const image = await loadHonorImage(url);
           if (!cancelled)
-            setPhotoImages((current) => new Map(current).set(mssv, image));
+            setStoredPhotoImages((current) => new Map(current).set(mssv, image));
         } catch {
           // A student may not have a portrait yet.
         }
@@ -58,59 +66,76 @@ export function useStudentPhotos(
       cancelled = true;
       objectUrls.forEach(URL.revokeObjectURL);
     };
-  }, [selectedIds]);
+  }, [mssvKey]);
+
+  // Anh uu tien: anh tai len trong lan xuat nay -> honor_profiles -> honor_student_profiles
+  const photoImages = new Map<string, CanvasImageSource>(storedPhotoImages);
+  for (const [mssv, img] of sessionPhotoImages.entries()) {
+    photoImages.set(mssv, img);
+  }
 
   const uploadPhoto = useCallback(
     async (mssv: string, file?: File) => {
       if (!file) return;
+      if (!["image/png", "image/jpeg"].includes(file.type)) {
+        onError("Ảnh chân dung phải là PNG hoặc JPEG.");
+        return;
+      }
       if (file.size > 500 * 1024) {
         onError("Ảnh chân dung tối đa 500 KB.");
         return;
       }
-      const className =
-        overrides[mssv]?.className?.trim() ||
-        profiles[mssv]?.className?.trim() ||
-        "";
-      if (!className) {
-        onError("Hãy nhập lớp trước khi lưu ảnh chân dung.");
-        return;
-      }
       try {
-        const preview = await new Promise<string>((resolve, reject) => {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () =>
             typeof reader.result === "string"
               ? resolve(reader.result)
-              : reject(new Error("Could not read the selected image."));
-          reader.onerror = () =>
-            reject(new Error("Could not read the selected image."));
+              : reject(new Error("Không đọc được tệp ảnh."));
+          reader.onerror = () => reject(new Error("Không đọc được tệp ảnh."));
           reader.readAsDataURL(file);
         });
-        const image = await loadHonorImage(preview);
-        const body = new FormData();
-        body.append("className", className);
-        body.append("photo", file);
-        await api("PATCH", `/honor-student-profiles/${mssv}`, body);
-        setPhotoImages((current) => new Map(current).set(mssv, image));
+        const image = await loadHonorImage(dataUrl);
+        setSessionPhotoData((current) => ({ ...current, [mssv]: dataUrl }));
+        setSessionPhotoImages((current) => new Map(current).set(mssv, image));
         setPhotoFiles((current) => ({ ...current, [mssv]: file }));
-        setProfiles((current) => ({
-          ...current,
-          [mssv]: { mssv, className, hasPhoto: true },
-        }));
-        onMessage(`Đã lưu ảnh chân dung cho ${mssv}.`);
+        onMessage(`Đã chọn ảnh chân dung mới cho ${mssv} (dùng cho lần xuất này).`);
         onError("");
       } catch (error) {
         onError(
-          error instanceof ApiError && error.status === 404
-            ? "Không tìm thấy API lưu ảnh. Hãy build và khởi động lại backend rồi tải ảnh lại."
-            : error instanceof Error
-              ? error.message
-              : "Could not save student portrait.",
+          error instanceof Error
+            ? error.message
+            : "Không thể nạp ảnh chân dung.",
         );
       }
     },
-    [onError, onMessage, overrides, profiles],
+    [onError, onMessage],
   );
 
-  return { profiles, photoFiles, photoImages, uploadPhoto };
+  const clearSessionPhoto = useCallback((mssv: string) => {
+    setSessionPhotoData((current) => {
+      const next = { ...current };
+      delete next[mssv];
+      return next;
+    });
+    setSessionPhotoImages((current) => {
+      const next = new Map(current);
+      next.delete(mssv);
+      return next;
+    });
+    setPhotoFiles((current) => {
+      const next = { ...current };
+      delete next[mssv];
+      return next;
+    });
+  }, []);
+
+  return {
+    profiles,
+    photoFiles,
+    photoImages,
+    sessionPhotoData,
+    uploadPhoto,
+    clearSessionPhoto,
+  };
 }

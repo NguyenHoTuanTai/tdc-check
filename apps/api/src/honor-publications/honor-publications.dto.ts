@@ -23,37 +23,15 @@ const optionalLine = ({ value }: { value: unknown }) => {
 };
 
 export class HonorStudentOverrideDto {
-  @Transform(({ value }) =>
-    typeof value === "string" ? value.trim().toUpperCase() : value,
-  )
-  @IsString()
-  @Matches(/^[0-9A-Z]{1,20}$/)
-  mssv: string;
-  @IsOptional()
-  @Transform(optionalLine)
-  @IsString()
-  @Length(1, 100)
-  fullName?: string;
-  @IsOptional()
-  @Transform(optionalLine)
-  @IsString()
-  @Length(1, 100)
-  className?: string;
-  @IsOptional()
-  @Transform(optionalLine)
-  @IsString()
-  @Length(1, 150)
-  faculty?: string;
-  @IsOptional()
-  @Transform(optionalLine)
-  @IsString()
-  @Length(1, 150)
-  awardTitle?: string;
+  @IsUUID(undefined, { message: "Mã hồ sơ tuyên dương không hợp lệ." })
+  applicationId: string;
+
   @IsOptional()
   @Transform(optionalLine)
   @IsString()
   @Length(1, 1000)
   achievementContent?: string;
+
   @IsOptional()
   @IsString()
   @Matches(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]{1,680000}$/)
@@ -62,8 +40,8 @@ export class HonorStudentOverrideDto {
 
 export class CreateHonorPublicationDto {
   @IsUUID() templateId: string;
-  @Transform(line) @IsString() @Length(4, 20) academicYear: string;
-  @Transform(line) @IsString() @Length(1, 150) awardTitle: string;
+  @IsOptional() @Transform(optionalLine) @IsString() @Length(4, 20) academicYear?: string;
+  @IsOptional() @Transform(optionalLine) @IsString() @Length(1, 150) awardTitle?: string;
   @IsOptional() @IsIn(["PDF", "PNG", "JPG"]) format?: "PDF" | "PNG" | "JPG";
   @IsArray()
   @ArrayMinSize(1)

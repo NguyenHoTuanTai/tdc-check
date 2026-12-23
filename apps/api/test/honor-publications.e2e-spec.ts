@@ -1,4 +1,5 @@
 import { INestApplication } from "@nestjs/common";
+import { createHash, randomUUID } from "crypto";
 import request from "supertest";
 import { DataSource } from "typeorm";
 import {
@@ -17,6 +18,11 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
+const JPG = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==",
+  "base64",
+);
+const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
 const box = (y: number) => ({
   x: 0.1,
   y,
@@ -51,6 +57,14 @@ describe("Honor publications", () => {
   let ds: DataSource;
   let admin: Session;
   let facultyId: string;
+  let otherFacultyId: string;
+  let yearId: string;
+  let titleId: string;
+  let profileId: string;
+  let approvedAppId: string;
+  let submittedAppId: string;
+  let otherApprovedAppId: string;
+
   beforeAll(async () => {
     app = await createTestApp();
   });
@@ -62,28 +76,58 @@ describe("Honor publications", () => {
     await makeUser(ds, { email: "admin@tdc.edu.vn", role: "SCHOOL_ADMIN" });
     admin = await login(app, "admin@tdc.edu.vn");
     facultyId = await unitId(ds, "CNTT");
-    const eventId = "2a7fb5ca-4ef5-4ef9-bf1f-c84c266ad3ea";
+    otherFacultyId = await unitId(ds, "KT");
+
+    yearId = randomUUID();
+    titleId = randomUUID();
+    profileId = randomUUID();
+    approvedAppId = randomUUID();
+    submittedAppId = randomUUID();
+    otherApprovedAppId = randomUUID();
+
     await ds.query(
-      "INSERT INTO events (id, unit_id, title, start_at, end_at, checkin_open_at, checkin_close_at, has_drl, created_by) VALUES (?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL 1 HOUR), NOW(), DATE_ADD(NOW(), INTERVAL 30 MINUTE), 0, ?)",
-      [eventId, facultyId, "Fixture", admin.id],
+      "INSERT INTO academic_years (id, name, start_date, end_date) VALUES (?, '2025-2026', '2025-09-01', '2026-08-31')",
+      [yearId],
     );
     await ds.query(
-      "INSERT INTO students (mssv, full_name_latest, faculty_unit_id, first_seen_at) VALUES (?, ?, ?, NOW())",
-      ["2212345678", "Nguyen Van A", facultyId],
+      "INSERT INTO honor_titles (id, academic_year_id, code, name) VALUES (?, ?, 'SV5T', 'Sinh viên 5 tốt')",
+      [titleId, yearId],
     );
     await ds.query(
-      "INSERT INTO attendances (id, event_id, mssv, full_name, faculty_unit_id, checkin_at, timeliness, confirm_code, review_status) VALUES (?, ?, ?, ?, ?, NOW(), 'ON_TIME', '1234', 'APPROVED')",
-      [
-        "c96c37a4-54f6-48db-a71c-5ad7b3b4e7c8",
-        eventId,
-        "2212345678",
-        "Nguyen Van A",
-        facultyId,
-      ],
+      "INSERT INTO students (mssv, full_name_latest, faculty_unit_id, first_seen_at) VALUES ('2212345678', 'Nguyen Van A', ?, NOW())",
+      [facultyId],
+    );
+    await ds.query(
+      "INSERT INTO honor_profiles (id, mssv, full_name, class_name, faculty_unit_id) VALUES (?, '2212345678', 'Nguyen Van A', 'CNTT22A', ?)",
+      [profileId, facultyId],
+    );
+    await ds.query(
+      "INSERT INTO honor_applications (id, profile_id, title_id, faculty_unit_id, class_name, status, honor_highlight) VALUES (?, ?, ?, ?, 'CNTT22A', 'APPROVED', 'Thành tích xuất sắc từ DB')",
+      [approvedAppId, profileId, titleId, facultyId],
+    );
+
+    const submittedProfileId = randomUUID();
+    await ds.query(
+      "INSERT INTO honor_profiles (id, mssv, full_name, class_name, faculty_unit_id) VALUES (?, '2299999999', 'Tran Thi B', 'CNTT22B', ?)",
+      [submittedProfileId, facultyId],
+    );
+    await ds.query(
+      "INSERT INTO honor_applications (id, profile_id, title_id, faculty_unit_id, class_name, status) VALUES (?, ?, ?, ?, 'CNTT22B', 'SUBMITTED')",
+      [submittedAppId, submittedProfileId, titleId, facultyId],
+    );
+
+    const otherProfileId = randomUUID();
+    await ds.query(
+      "INSERT INTO honor_profiles (id, mssv, full_name, class_name, faculty_unit_id) VALUES (?, '2288888888', 'Le Van C', 'QTKD22A', ?)",
+      [otherProfileId, otherFacultyId],
+    );
+    await ds.query(
+      "INSERT INTO honor_applications (id, profile_id, title_id, faculty_unit_id, class_name, status) VALUES (?, ?, ?, ?, 'QTKD22A', 'APPROVED')",
+      [otherApprovedAppId, otherProfileId, titleId, otherFacultyId],
     );
   });
 
-  it("creates an audited publication, returns a valid PDF, and stores the accurate student snapshot", async () => {
+  it("creates an audited publication, returns a valid PDF, and stores the accurate DB snapshot", async () => {
     const made = await as(app, admin)
       .post(templateUrl)
       .send(template)
@@ -105,9 +149,9 @@ describe("Honor publications", () => {
       .expect(200);
     const input = {
       templateId: made.body.id,
-      academicYear: "2025-2026",
-      awardTitle: "Sinh viên 5 tốt",
-      students: [{ mssv: "2212345678" }],
+      academicYear: "1999-2000", // bi ghi de boi DB
+      awardTitle: "Fake Title", // bi ghi de boi DB
+      students: [{ applicationId: approvedAppId }],
     };
     const created = await as(app, admin).post(url).send(input).expect(201);
     expect(created.body.studentCount).toBe(1);
@@ -139,6 +183,7 @@ describe("Honor publications", () => {
       fullName: "Nguyen Van A",
       className: "CNTT22A",
       faculty: expect.any(String),
+      achievementContent: "Thành tích xuất sắc từ DB",
     });
     const photos = await ds.query(
       "SELECT mssv, mime_type FROM honor_publication_photos WHERE publication_id = ?",
@@ -168,22 +213,137 @@ describe("Honor publications", () => {
       .expect(400);
   });
 
+  it("rejects non-APPROVED applications for both PDF and rendered PNG/JPG exports", async () => {
+    const made = await as(app, admin)
+      .post(templateUrl)
+      .send(template)
+      .expect(201);
+    const pdfRes = await as(app, admin)
+      .post(url)
+      .send({
+        templateId: made.body.id,
+        students: [{ applicationId: submittedAppId }],
+      })
+      .expect(409);
+    expect(pdfRes.body.error?.code ?? pdfRes.body.code).toBe(
+      "APPLICATION_NOT_APPROVED",
+    );
+
+    const pngRes = await as(app, admin)
+      .post(`${url}/rendered`)
+      .field(
+        "payload",
+        JSON.stringify({
+          templateId: made.body.id,
+          format: "PNG",
+          students: [{ applicationId: submittedAppId }],
+        }),
+      )
+      .attach("file", PNG, { filename: "honor.png", contentType: "image/png" })
+      .expect(409);
+    expect(pngRes.body.error?.code ?? pngRes.body.code).toBe(
+      "APPLICATION_NOT_APPROVED",
+    );
+  });
+
+  it("follows photo precedence: session upload > honor_profiles > honor_student_profiles", async () => {
+    const made = await as(app, admin)
+      .post(templateUrl)
+      .send(template)
+      .expect(201);
+
+    // 1. Seed honor_student_profiles (JPG)
+    await ds.query(
+      "INSERT INTO honor_student_profiles (mssv, unit_id, class_name, photo_mime_type, photo_data, updated_by) VALUES ('2212345678', ?, 'CNTT22A', 'image/jpeg', ?, ?)",
+      [facultyId, JPG, admin.id],
+    );
+    const fromFallback = await as(app, admin)
+      .post(url)
+      .send({ templateId: made.body.id, students: [{ applicationId: approvedAppId }] })
+      .expect(201);
+    const p1 = await ds.query(
+      "SELECT mime_type FROM honor_publication_photos WHERE publication_id = ?",
+      [fromFallback.body.id],
+    );
+    expect(p1).toEqual([{ mime_type: "image/jpeg" }]);
+
+    // 2. Seed honor_profiles.portrait_file_id (PNG) -> beats honor_student_profiles
+    const portraitFileId = randomUUID();
+    await ds.query(
+      "INSERT INTO honor_files (id, original_name, mime_type, size_bytes, sha256, data) VALUES (?, 'portrait.png', 'image/png', ?, ?, ?)",
+      [portraitFileId, PNG.length, sha256(PNG), PNG],
+    );
+    await ds.query("UPDATE honor_profiles SET portrait_file_id = ? WHERE id = ?", [
+      portraitFileId,
+      profileId,
+    ]);
+    const fromProfile = await as(app, admin)
+      .post(url)
+      .send({ templateId: made.body.id, students: [{ applicationId: approvedAppId }] })
+      .expect(201);
+    const p2 = await ds.query(
+      "SELECT mime_type FROM honor_publication_photos WHERE publication_id = ?",
+      [fromProfile.body.id],
+    );
+    expect(p2).toEqual([{ mime_type: "image/png" }]);
+
+    // 3. Session upload photoData (JPG) -> beats honor_profiles
+    const fromSession = await as(app, admin)
+      .post(url)
+      .send({
+        templateId: made.body.id,
+        students: [
+          {
+            applicationId: approvedAppId,
+            photoData: `data:image/jpeg;base64,${JPG.toString("base64")}`,
+          },
+        ],
+      })
+      .expect(201);
+    const p3 = await ds.query(
+      "SELECT mime_type FROM honor_publication_photos WHERE publication_id = ?",
+      [fromSession.body.id],
+    );
+    expect(p3).toEqual([{ mime_type: "image/jpeg" }]);
+  });
+
+  it("lists APPROVED applications with unit scope and hasPortrait flag", async () => {
+    await makeUser(ds, {
+      email: "cntt@tdc.edu.vn",
+      role: "FACULTY_MANAGER",
+      unit: "CNTT",
+    });
+    const manager = await login(app, "cntt@tdc.edu.vn");
+    const portraitFileId = randomUUID();
+    await ds.query(
+      "INSERT INTO honor_files (id, original_name, mime_type, size_bytes, sha256, data) VALUES (?, 'p.png', 'image/png', ?, ?, ?)",
+      [portraitFileId, PNG.length, sha256(PNG), PNG],
+    );
+    await ds.query("UPDATE honor_profiles SET portrait_file_id = ? WHERE id = ?", [
+      portraitFileId,
+      profileId,
+    ]);
+
+    const res = await as(app, manager)
+      .get(`/api/admin/honors/applications?status=APPROVED&titleId=${titleId}`)
+      .expect(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0]).toMatchObject({
+      id: approvedAppId,
+      mssv: "2212345678",
+      hasPortrait: true,
+    });
+  });
+
   it("stores and serves the exact PNG rendered by the browser Canvas", async () => {
     const made = await as(app, admin)
       .post(templateUrl)
       .send(template)
       .expect(201);
-    await request(app.getHttpServer())
-      .patch("/api/honor-student-profiles/2212345678")
-      .set("Authorization", `Bearer ${admin.token}`)
-      .field("className", "CNTT22A")
-      .expect(200);
     const payload = {
       templateId: made.body.id,
-      academicYear: "2025-2026",
-      awardTitle: "Test Canvas",
       format: "PNG",
-      students: [{ mssv: "2212345678" }],
+      students: [{ applicationId: approvedAppId }],
     };
     const created = await as(app, admin)
       .post(`${url}/rendered`)
@@ -215,10 +375,8 @@ describe("Honor publications", () => {
       .expect(201);
     const payload = {
       templateId: made.body.id,
-      academicYear: "2025-2026",
-      awardTitle: "Invalid",
       format: "JPG",
-      students: [{ mssv: "2212345678" }],
+      students: [{ applicationId: approvedAppId }],
     };
     await as(app, admin)
       .post(`${url}/rendered`)

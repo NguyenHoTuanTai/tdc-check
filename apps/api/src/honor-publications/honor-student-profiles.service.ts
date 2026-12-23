@@ -5,6 +5,8 @@ import { AuditService } from "../audit/audit.service";
 import { CurrentUser } from "../common/current-user";
 import { Err } from "../common/errors";
 import { UnitScopeService } from "../common/unit-scope.service";
+import { HonorProfile } from "../honors/entities/honor-profile.entity";
+import { HonorFile } from "../honor-templates/honor-file.entity";
 import { Student } from "../public/entities/student.entity";
 import { sniffImageMime } from "../honor-templates/honor-files.service";
 import { HonorStudentProfile } from "./honor-student-profile.entity";
@@ -19,23 +21,38 @@ export class HonorStudentProfilesService {
     private readonly audit: AuditService,
   ) {}
 
+  private async resolveAccessibleStudent(actor: CurrentUser, rawMssv: string) {
+    const mssv = rawMssv.trim().toUpperCase();
+    if (!/^[0-9A-Z]{1,20}$/.test(mssv))
+      throw Err.bad("INVALID_MSSV", "MSSV không hợp lệ.");
+    const honorProfile = await this.ds
+      .getRepository(HonorProfile)
+      .findOneBy({ mssv });
+    if (honorProfile) {
+      await this.scope.assertCanAccessUnit(actor, honorProfile.facultyUnitId);
+      return { mssv, honorProfile, facultyUnitId: honorProfile.facultyUnitId };
+    }
+    const student = await this.ds.getRepository(Student).findOneBy({ mssv });
+    if (!student || student.mergedInto) throw Err.notFound("sinh viên");
+    await this.scope.assertCanAccessUnit(actor, student.facultyUnitId);
+    return { mssv, honorProfile: null, facultyUnitId: student.facultyUnitId };
+  }
+
   async get(
     actor: CurrentUser,
     rawMssv: string,
   ): Promise<{ mssv: string; className: string; hasPhoto: boolean }> {
-    const mssv = rawMssv.trim().toUpperCase();
-    if (!/^[0-9A-Z]{1,20}$/.test(mssv))
-      throw Err.bad("INVALID_MSSV", "MSSV không hợp lệ.");
-    const student = await this.ds.getRepository(Student).findOneBy({ mssv });
-    if (!student || student.mergedInto) throw Err.notFound("sinh viên");
-    await this.scope.assertCanAccessUnit(actor, student.facultyUnitId);
+    const { mssv, honorProfile } = await this.resolveAccessibleStudent(
+      actor,
+      rawMssv,
+    );
     const profile = await this.ds
       .getRepository(HonorStudentProfile)
       .findOneBy({ mssv });
     return {
       mssv,
-      className: profile?.className ?? "",
-      hasPhoto: !!profile?.photoMimeType,
+      className: honorProfile?.className || profile?.className || "",
+      hasPhoto: Boolean(honorProfile?.portraitFileId || profile?.photoMimeType),
     };
   }
 
@@ -43,12 +60,22 @@ export class HonorStudentProfilesService {
     actor: CurrentUser,
     rawMssv: string,
   ): Promise<{ data: Buffer; mimeType: string }> {
-    const mssv = rawMssv.trim().toUpperCase();
-    if (!/^[0-9A-Z]{1,20}$/.test(mssv))
-      throw Err.bad("INVALID_MSSV", "MSSV không hợp lệ.");
-    const student = await this.ds.getRepository(Student).findOneBy({ mssv });
-    if (!student || student.mergedInto) throw Err.notFound("sinh viên");
-    await this.scope.assertCanAccessUnit(actor, student.facultyUnitId);
+    const { mssv, honorProfile } = await this.resolveAccessibleStudent(
+      actor,
+      rawMssv,
+    );
+    // Thu tu uu tien: honor_profiles.portrait_file_id -> honor_student_profiles
+    if (honorProfile?.portraitFileId) {
+      const portrait = await this.ds
+        .getRepository(HonorFile)
+        .createQueryBuilder("f")
+        .addSelect("f.data")
+        .where("f.id = :id", { id: honorProfile.portraitFileId })
+        .getOne();
+      if (portrait?.data && portrait.mimeType) {
+        return { data: portrait.data, mimeType: portrait.mimeType };
+      }
+    }
     const profile = await this.ds
       .getRepository(HonorStudentProfile)
       .createQueryBuilder("p")
@@ -62,15 +89,18 @@ export class HonorStudentProfilesService {
 
   async update(
     actor: CurrentUser,
-    mssv: string,
+    rawMssv: string,
     dto: UpdateHonorStudentProfileDto,
     file?: UploadedImage,
   ) {
+    const mssv = rawMssv.trim().toUpperCase();
     if (!/^[0-9A-Z]{1,20}$/.test(mssv))
       throw Err.bad("INVALID_MSSV", "MSSV không hợp lệ.");
+    // honor_student_profiles.mssv co FK toi students.mssv
     const student = await this.ds.getRepository(Student).findOneBy({ mssv });
     if (!student || student.mergedInto) throw Err.notFound("sinh viên");
     await this.scope.assertCanAccessUnit(actor, student.facultyUnitId);
+    const facultyUnitId = student.facultyUnitId;
     let photoData: Buffer | null = null;
     let photoMimeType: string | null = null;
     if (file) {
@@ -98,7 +128,7 @@ export class HonorStudentProfilesService {
     }
     await repo.save({
       mssv,
-      unitId: student.facultyUnitId,
+      unitId: facultyUnitId,
       className: dto.className,
       photoMimeType,
       photoData,

@@ -1,125 +1,175 @@
-import type { StudentItem } from "../api";
-import type { HonorOverride, HonorStudentProfile } from "./types";
+import type {
+  HonorApprovedApplication,
+  HonorOverride,
+  HonorStudentProfile,
+} from "./types";
 
 type StudentPickerProps = {
-  students: StudentItem[];
-  selectedStudents: StudentItem[];
+  hasTitle: boolean;
+  applications: HonorApprovedApplication[];
+  selectedApps: HonorApprovedApplication[];
   selectedIds: string[];
   profiles: Record<string, HonorStudentProfile>;
   overrides: Record<string, HonorOverride>;
   photoFiles: Record<string, File>;
   query: string;
+  page: number;
+  total: number;
+  pageSize: number;
   setQuery: (query: string) => void;
-  toggleStudent: (student: StudentItem) => void;
-  setOverride: (mssv: string, key: keyof HonorOverride, value: string) => void;
+  setPage: (page: number) => void;
+  toggleApplication: (app: HonorApprovedApplication) => void;
+  setOverride: (appId: string, key: keyof HonorOverride, value: string) => void;
   onUploadPhoto: (mssv: string, file?: File) => Promise<void>;
+  onClearSessionPhoto: (mssv: string) => void;
 };
 
 export function StudentPicker({
-  students,
-  selectedStudents,
+  hasTitle,
+  applications,
+  selectedApps,
   selectedIds,
   profiles,
   overrides,
   photoFiles,
   query,
+  page,
+  total,
+  pageSize,
   setQuery,
-  toggleStudent,
+  setPage,
+  toggleApplication,
   setOverride,
   onUploadPhoto,
+  onClearSessionPhoto,
 }: StudentPickerProps) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <section className="card">
-      <h2>Chọn sinh viên</h2>
-      <input
-        className="honor-search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Tìm theo MSSV hoặc họ tên"
-      />
-      <div className="honor-student-results">
-        {students.map((s) => (
-          <label className="honor-student-option" key={s.mssv}>
-            <input
-              type="checkbox"
-              checked={selectedIds.includes(s.mssv)}
-              onChange={() => toggleStudent(s)}
-            />
-            <span>
-              <b>{s.fullName}</b>
-              <small>
-                {s.mssv} · {s.faculty?.name ?? "Chưa rõ khoa"}
-              </small>
-            </span>
-          </label>
-        ))}
-        {students.length === 0 && (
-          <p className="sub">Không tìm thấy sinh viên.</p>
-        )}
-      </div>
+      <h2>Chọn sinh viên đã đạt</h2>
+      {!hasTitle ? (
+        <p className="sub">Vui lòng chọn danh hiệu trước để xem danh sách hồ sơ ĐẠT.</p>
+      ) : (
+        <>
+          <input
+            className="honor-search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Tìm theo MSSV, họ tên hoặc lớp"
+          />
+          <p className="sub">
+            Tìm thấy {total} hồ sơ đã đạt{totalPages > 1 ? ` · Trang ${page}/${totalPages}` : ""}
+          </p>
+          <div className="honor-student-results">
+            {applications.map((app) => (
+              <label className="honor-student-option" key={app.id}>
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(app.id)}
+                  onChange={() => toggleApplication(app)}
+                />
+                <span>
+                  <b>{app.fullName}</b>
+                  <small>
+                    {app.mssv} · {app.className} · {app.facultyName}
+                  </small>
+                </span>
+              </label>
+            ))}
+            {applications.length === 0 && (
+              <p className="sub">Không tìm thấy hồ sơ đã đạt phù hợp.</p>
+            )}
+          </div>
+          {totalPages > 1 && (
+            <div className="row" style={{ marginTop: 8, justifyContent: "space-between" }}>
+              <button
+                type="button"
+                className="btn"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                Trang trước
+              </button>
+              <span className="sub">
+                Trang {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className="btn"
+                disabled={page >= totalPages}
+                onClick={() => setPage(page + 1)}
+              >
+                Trang sau
+              </button>
+            </div>
+          )}
+        </>
+      )}
       <div className="honor-selected-list">
         <h3>Thông tin trước khi xuất ({selectedIds.length})</h3>
-        {selectedStudents.map((s) => {
-          const o = overrides[s.mssv] ?? {};
+        {selectedApps.map((app) => {
+          const o = overrides[app.id] ?? {};
+          const achievementValue =
+            o.achievementContent !== undefined
+              ? o.achievementContent
+              : (app.honorHighlight ?? "");
+          const hasStoredPhoto = Boolean(
+            app.hasPortrait || profiles[app.mssv]?.hasPhoto,
+          );
           return (
-            <details key={s.mssv} className="honor-student-edit">
+            <details key={app.id} className="honor-student-edit">
               <summary>
-                {s.fullName} · {s.mssv}
+                {app.fullName} · {app.mssv}
               </summary>
+              <p className="sub" style={{ marginTop: 4 }}>
+                <b>Lớp:</b> {app.className} · <b>Khoa:</b> {app.facultyName}
+                <br />
+                <b>Danh hiệu:</b> {app.titleName}
+                {app.academicYearName ? ` · Năm học ${app.academicYearName}` : ""}
+              </p>
               <label className="field">
-                Họ tên
-                <input
-                  value={o.fullName ?? ""}
-                  placeholder={s.fullName}
-                  onChange={(e) =>
-                    setOverride(s.mssv, "fullName", e.target.value)
-                  }
-                />
-              </label>
-              <label className="field">
-                Lớp
-                <input
-                  value={o.className ?? profiles[s.mssv]?.className ?? ""}
-                  placeholder="Lớp"
-                  onChange={(e) =>
-                    setOverride(s.mssv, "className", e.target.value)
-                  }
-                />
-              </label>
-              <label className="field">
-                Khoa/đơn vị
-                <input
-                  value={o.faculty ?? ""}
-                  placeholder={s.faculty?.name ?? "Khoa"}
-                  onChange={(e) =>
-                    setOverride(s.mssv, "faculty", e.target.value)
-                  }
-                />
-              </label>
-              <label className="field">
-                Thành tích
+                Nội dung vinh danh (có thể chỉnh trước khi xuất)
                 <textarea
-                  value={o.achievementContent ?? ""}
+                  value={achievementValue}
+                  placeholder="Nội dung vinh danh nổi bật"
                   onChange={(e) =>
-                    setOverride(s.mssv, "achievementContent", e.target.value)
+                    setOverride(app.id, "achievementContent", e.target.value)
                   }
                 />
               </label>
-              <label className="btn honor-upload-photo">
-                {photoFiles[s.mssv] ? "Đổi ảnh chân dung" : "Tải ảnh chân dung"}
-                <input
-                  hidden
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  onChange={(event) => {
-                    void onUploadPhoto(s.mssv, event.target.files?.[0]);
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-              {profiles[s.mssv]?.hasPhoto && (
+              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                <label className="btn honor-upload-photo">
+                  {photoFiles[app.mssv]
+                    ? "Đổi ảnh cho lần xuất này"
+                    : "Tải ảnh cho lần xuất này"}
+                  <input
+                    hidden
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    onChange={(event) => {
+                      void onUploadPhoto(app.mssv, event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                {photoFiles[app.mssv] && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onClearSessionPhoto(app.mssv)}
+                  >
+                    Bỏ ảnh mới
+                  </button>
+                )}
+              </div>
+              {photoFiles[app.mssv] ? (
+                <span className="badge">Dùng ảnh tải lên lần này</span>
+              ) : hasStoredPhoto ? (
                 <span className="badge">Có ảnh trong hồ sơ</span>
-              )}
+              ) : null}
             </details>
           );
         })}

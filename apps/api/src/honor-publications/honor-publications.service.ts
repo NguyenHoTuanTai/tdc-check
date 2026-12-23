@@ -8,8 +8,7 @@ import { Page } from "../common/dto/pagination.dto";
 import { Err } from "../common/errors";
 import { escapeLike } from "../common/sql";
 import { UnitScopeService } from "../common/unit-scope.service";
-import { Attendance } from "../public/entities/attendance.entity";
-import { Student } from "../public/entities/student.entity";
+import { HonorApplication } from "../honors/entities/honor-application.entity";
 import { HonorFile } from "../honor-templates/honor-file.entity";
 import { HonorTemplate } from "../honor-templates/honor-template.entity";
 import {
@@ -51,60 +50,79 @@ export class HonorPublicationsService {
         "IMAGE_EXPORT_SINGLE_ONLY",
         "Xuất PNG/JPG cá nhân chỉ nhận một sinh viên mỗi lần; xuất hàng loạt dùng PDF nhiều trang hoặc chọn mẫu poster danh sách.",
       );
-    const mssvs = dto.students.map((s) => s.mssv);
-    if (new Set(mssvs).size !== mssvs.length)
-      throw Err.bad("DUPLICATE_STUDENT", "Danh sách MSSV bị trùng.");
-    const [profiles, attendances, extraProfiles] = await Promise.all([
-      this.ds
-        .getRepository(Student)
-        .find({ where: { mssv: In(mssvs) }, relations: { faculty: true } }),
-      this.ds
-        .getRepository(Attendance)
-        .createQueryBuilder("a")
-        .where("a.mssv IN (:...mssvs)", { mssvs })
-        .andWhere("a.reviewStatus = 'APPROVED'")
-        .andWhere("a.voidedAt IS NULL")
-        .orderBy("a.checkinAt", "DESC")
-        .getMany(),
-      this.ds
-        .getRepository(HonorStudentProfile)
-        .createQueryBuilder("p")
-        .addSelect("p.photoData")
-        .where("p.mssv IN (:...mssvs)", { mssvs })
-        .getMany(),
+    const appIds = dto.students.map((s) => s.applicationId);
+    if (new Set(appIds).size !== appIds.length)
+      throw Err.bad(
+        "DUPLICATE_APPLICATION",
+        "Danh sách hồ sơ tuyên dương bị trùng.",
+      );
+    const applications = await this.ds
+      .getRepository(HonorApplication)
+      .find({
+        where: { id: In(appIds) },
+        relations: {
+          profile: true,
+          title: { academicYear: true },
+          faculty: true,
+        },
+      });
+    const appMap = new Map(applications.map((a) => [a.id, a]));
+
+    const mssvs = Array.from(
+      new Set(
+        applications
+          .map((a) => a.profile?.mssv)
+          .filter((v): v is string => !!v),
+      ),
+    );
+    const portraitFileIds = Array.from(
+      new Set(
+        applications
+          .map((a) => a.profile?.portraitFileId)
+          .filter((v): v is string => !!v),
+      ),
+    );
+    const [portraitFiles, extraProfiles] = await Promise.all([
+      portraitFileIds.length
+        ? this.ds
+            .getRepository(HonorFile)
+            .createQueryBuilder("f")
+            .addSelect("f.data")
+            .where("f.id IN (:...ids)", { ids: portraitFileIds })
+            .getMany()
+        : Promise.resolve([]),
+      mssvs.length
+        ? this.ds
+            .getRepository(HonorStudentProfile)
+            .createQueryBuilder("p")
+            .addSelect("p.photoData")
+            .where("p.mssv IN (:...mssvs)", { mssvs })
+            .getMany()
+        : Promise.resolve([]),
     ]);
-    const profileMap = new Map(profiles.map((s) => [s.mssv, s]));
-    const attendanceMap = new Map<string, Attendance>();
-    for (const a of attendances)
-      if (!attendanceMap.has(a.mssv)) attendanceMap.set(a.mssv, a);
+    const portraitMap = new Map(portraitFiles.map((f) => [f.id, f]));
     const extraMap = new Map(extraProfiles.map((p) => [p.mssv, p]));
+
+    let commonTitleId: string | null = null;
     const rows: HonorRenderStudent[] = await Promise.all(
       dto.students.map(async (input) => {
-        const student = profileMap.get(input.mssv);
-        const attendance = attendanceMap.get(input.mssv);
-        if (!student || student.mergedInto)
-          throw Err.bad(
-            "STUDENT_NOT_FOUND",
-            `Không tìm thấy hồ sơ sinh viên ${input.mssv}.`,
+        const app = appMap.get(input.applicationId);
+        if (!app || !app.profile || !app.title)
+          throw Err.notFound("hồ sơ tuyên dương");
+        if (!(await this.scope.canAccessUnit(actor, app.facultyUnitId)))
+          throw Err.notFound("hồ sơ tuyên dương");
+        if (app.status !== "APPROVED")
+          throw Err.conflict(
+            "APPLICATION_NOT_APPROVED",
+            `Hồ sơ của sinh viên ${app.profile.mssv} chưa ở trạng thái ĐẠT (APPROVED).`,
           );
-        if (!(await this.scope.canAccessUnit(actor, student.facultyUnitId)))
-          throw Err.notFound("sinh viên");
-        if (!attendance)
+        if (commonTitleId && commonTitleId !== app.titleId)
           throw Err.bad(
-            "APPROVED_ATTENDANCE_REQUIRED",
-            `Sinh viên ${input.mssv} chưa có attendance được duyệt.`,
+            "MULTIPLE_TITLES_NOT_ALLOWED",
+            "Các hồ sơ trong cùng một lần xuất phải thuộc cùng một danh hiệu.",
           );
-        const extra = extraMap.get(input.mssv);
-        const photoData =
-          input.photoData ??
-          (extra?.photoData && extra.photoMimeType
-            ? `data:${extra.photoMimeType};base64,${extra.photoData.toString("base64")}`
-            : undefined);
-        if (!input.className && !extra?.className)
-          throw Err.bad(
-            "CLASS_REQUIRED",
-            `Chưa có lớp của sinh viên ${input.mssv}; cập nhật hồ sơ vinh danh trước khi phát hành.`,
-          );
+        commonTitleId = app.titleId;
+
         if (input.photoData) {
           const photo = Buffer.from(input.photoData.split(",")[1], "base64");
           const match = input.photoData
@@ -113,22 +131,46 @@ export class HonorPublicationsService {
           if (photo.length > 500 * 1024 || sniffImageMime(photo) !== match)
             throw Err.bad(
               "INVALID_STUDENT_PHOTO",
-              `Ảnh của sinh viên ${input.mssv} không hợp lệ hoặc vượt quá 500KB.`,
+              `Ảnh của sinh viên ${app.profile.mssv} không hợp lệ hoặc vượt quá 500KB.`,
             );
         }
+
+        // Thu tu uu tien anh:
+        // 1. Anh tai len trong lan xuat nay (input.photoData)
+        // 2. honor_profiles.portrait_file_id (honor_files)
+        // 3. honor_student_profiles.photo_data
+        const portrait = app.profile.portraitFileId
+          ? portraitMap.get(app.profile.portraitFileId)
+          : undefined;
+        const extra = extraMap.get(app.profile.mssv);
+        const photoData =
+          input.photoData ??
+          (portrait?.data && portrait.mimeType
+            ? `data:${portrait.mimeType};base64,${portrait.data.toString("base64")}`
+            : extra?.photoData && extra.photoMimeType
+              ? `data:${extra.photoMimeType};base64,${extra.photoData.toString("base64")}`
+              : undefined);
+
         return {
-          mssv: input.mssv,
-          fullName: input.fullName ?? student.fullNameLatest,
-          className: input.className ?? extra?.className ?? "",
-          academicYear: dto.academicYear,
-          faculty: input.faculty ?? student.faculty?.name ?? "",
-          awardTitle: input.awardTitle ?? dto.awardTitle,
-          achievementContent: input.achievementContent ?? "",
+          mssv: app.profile.mssv,
+          fullName: app.profile.fullName,
+          className: app.className || app.profile.className,
+          academicYear: app.title.academicYear?.name ?? "",
+          faculty: app.faculty?.name ?? "",
+          awardTitle: app.title.name,
+          achievementContent:
+            input.achievementContent?.trim() || app.honorHighlight || "",
           photoData,
         };
       }),
     );
-    return { template, rows, unitId: actor.unitId };
+    return {
+      template,
+      rows,
+      unitId: actor.unitId,
+      academicYear: rows[0]?.academicYear ?? "",
+      awardTitle: rows[0]?.awardTitle ?? "",
+    };
   }
 
   async preview(
@@ -202,7 +244,8 @@ export class HonorPublicationsService {
     rendered?: Buffer,
     renderedMime?: string,
   ): Promise<{ id: string; studentCount: number; createdAt: Date }> {
-    const { template, rows, unitId } = await this.prepare(actor, dto);
+    const { template, rows, unitId, academicYear, awardTitle } =
+      await this.prepare(actor, dto);
     const bg = template.backgroundFileId
       ? await this.ds
           .getRepository(HonorFile)
@@ -236,8 +279,8 @@ export class HonorPublicationsService {
         backgroundFileId: template.backgroundFileId,
         backgroundData: bg?.data ?? null,
         backgroundMimeType: bg?.mimeType ?? null,
-        academicYear: dto.academicYear,
-        awardTitle: dto.awardTitle,
+        academicYear,
+        awardTitle,
         studentCount: rows.length,
         studentData: rows.map(
           ({ photoData: _photo, ...row }) => row,
@@ -275,7 +318,7 @@ export class HonorPublicationsService {
         after: {
           templateId: template.id,
           studentCount: rows.length,
-          academicYear: dto.academicYear,
+          academicYear,
         },
       },
     );
