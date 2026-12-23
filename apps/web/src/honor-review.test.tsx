@@ -320,6 +320,16 @@ describe('Quan tri xet duyet ho so tuyen duong - Schema M1 (CN 2.2 & 2.3)', () =
     }));
     expect(await screen.findByText('Đã lưu nội dung vinh danh.')).toBeInTheDocument();
 
+    // Khi ho so SUBMITTED (khong con tieu chi NEEDS_INFO), van kiem tra canh bao + loi server tieu chi cung chua dat
+    await user.click(screen.getByRole('button', { name: 'Đoàn trường chốt' }));
+    const dDlg = screen.getByRole('dialog', { name: /Đoàn trường xét duyệt/ });
+    await user.click(within(dDlg).getByLabelText(/Đạt — Công nhận/));
+    expect(within(dDlg).getByText(/Còn 1 tiêu chí cứng chưa đạt/)).toBeInTheDocument();
+    await user.click(within(dDlg).getByRole('button', { name: 'Xác nhận quyết định' }));
+    expect(await within(dDlg).findByRole('alert')).toHaveTextContent('Chưa đạt đủ điều kiện tiêu chí cứng.');
+    await user.click(within(dDlg).getByRole('button', { name: 'Hủy' }));
+
+    // Khoa ra soat yeu cau bo sung -> ho so sang NEEDS_INFO -> radio "Đạt" bi khoa
     await user.click(screen.getByRole('button', { name: 'Khoa rà soát' }));
     const fDlg = screen.getByRole('dialog', { name: 'Khoa rà soát hồ sơ' });
     await user.click(within(fDlg).getByLabelText('Yêu cầu bổ sung thông tin'));
@@ -331,12 +341,9 @@ describe('Quan tri xet duyet ho so tuyen duong - Schema M1 (CN 2.2 & 2.3)', () =
     }));
 
     await user.click(screen.getByRole('button', { name: 'Đoàn trường chốt' }));
-    const dDlg = screen.getByRole('dialog', { name: /Đoàn trường xét duyệt/ });
-    await user.click(within(dDlg).getByLabelText(/Đạt — Công nhận/));
-    expect(within(dDlg).getByText(/Còn 1 tiêu chí cứng chưa đạt/)).toBeInTheDocument();
-    await user.click(within(dDlg).getByRole('button', { name: 'Xác nhận quyết định' }));
-    expect(await within(dDlg).findByRole('alert')).toHaveTextContent('Chưa đạt đủ điều kiện tiêu chí cứng.');
-    await user.click(within(dDlg).getByRole('button', { name: 'Hủy' }));
+    const dDlgNeeds = screen.getByRole('dialog', { name: /Đoàn trường xét duyệt/ });
+    expect(within(dDlgNeeds).getByLabelText(/Đạt — Công nhận/)).toBeDisabled();
+    await user.click(within(dDlgNeeds).getByRole('button', { name: 'Hủy' }));
 
     const tc1 = screen.getByRole('region', { name: 'Tiêu chí TC1' });
     await user.click(within(tc1).getByRole('button', { name: 'Đạt' }));
@@ -374,6 +381,52 @@ describe('Quan tri xet duyet ho so tuyen duong - Schema M1 (CN 2.2 & 2.3)', () =
     expect(screen.queryByRole('button', { name: 'Đoàn trường chốt' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cấp lại mã truy cập' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Lưu nội dung vinh danh' })).toBeNull();
+  });
+
+  it('an nut Khoa ra soat, Doan truong chot va form cham khi DRAFT / APPROVED / REJECTED', async () => {
+    for (const status of ['DRAFT', 'APPROVED', 'REJECTED'] as const) {
+      mockApp = makeApp({ status });
+      const { unmount } = renderDetail();
+      expect(await screen.findByRole('heading', { name: /Nguyễn Minh An/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Khoa rà soát' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Đoàn trường chốt' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Lưu đánh giá' })).toBeNull();
+      unmount();
+    }
+  });
+
+  it('khoa lua chon Dat khi ho so NEEDS_INFO hoac con tieu chi NEEDS_INFO', async () => {
+    const user = userEvent.setup();
+    mockApp = makeApp({
+      status: 'FACULTY_REVIEWED',
+      criteria: [
+        {
+          ...makeApp().criteria[0],
+          entry: { ...makeApp().criteria[0].entry!, reviewStatus: 'PASSED' },
+        },
+        {
+          ...makeApp().criteria[1],
+          entry: {
+            id: 'e2',
+            content: 'Đã nộp',
+            achievedPeriod: 'HK1',
+            confirmingUnit: 'Khoa CNTT',
+            note: null,
+            reviewStatus: 'NEEDS_INFO',
+            reviewNote: 'Thiếu xác nhận',
+            reviewedAt: '2026-12-12T00:00:00Z',
+            evidences: [],
+          },
+        },
+      ],
+    });
+    renderDetail();
+    await user.click(await screen.findByRole('button', { name: 'Đoàn trường chốt' }));
+    const dDlg = screen.getByRole('dialog', { name: /Đoàn trường xét duyệt/ });
+    const approveRadio = within(dDlg).getByLabelText(/Đạt — Công nhận/) as HTMLInputElement;
+    expect(approveRadio).toBeDisabled();
+    expect(approveRadio.checked).toBe(false);
+    expect(within(dDlg).getByText(/chưa thể chốt Đạt/)).toBeInTheDocument();
   });
 
   it('thong bao honor_application dan toi /tuyen-duong/ho-so/:id', async () => {

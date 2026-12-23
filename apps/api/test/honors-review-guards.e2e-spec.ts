@@ -7,6 +7,10 @@ import { at, setupWorld, World } from './public-helpers';
 
 const DAY = 86_400_000;
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const VALID_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 describe('Rang buoc trang thai xet duyet tuyen duong (reviewCriterion & decideApplication)', () => {
   let app: INestApplication;
@@ -277,6 +281,114 @@ describe('Rang buoc trang thai xet duyet tuyen duong (reviewCriterion & decideAp
         .expect(409);
       expect(r.body.code).toBe('APPLICATION_NOT_DECIDABLE');
       expect(await allLogsCount(id)).toBe(before);
+    }
+  });
+
+  it('facultyReview chan 409 voi DRAFT, APPROVED, REJECTED va khong doi status/log', async () => {
+    const draft = await createApp({ mssv: '24211TM3021', asDraft: true });
+    const approved = await createApp({ mssv: '24211TM3022' });
+    const rejected = await createApp({ mssv: '24211TM3023' });
+
+    await as(app, cntt).post(`/api/admin/honors/applications/${approved.id}/criteria/${cHard}/review`).send({ status: 'PASSED' }).expect(200);
+    await as(app, admin).post(`/api/admin/honors/applications/${approved.id}/decide`).send({ decision: 'APPROVED' }).expect(200);
+    await as(app, admin).post(`/api/admin/honors/applications/${rejected.id}/decide`).send({ decision: 'REJECTED', note: 'Không đạt' }).expect(200);
+
+    for (const [id, expectedStatus] of [
+      [draft.id, 'DRAFT'],
+      [approved.id, 'APPROVED'],
+      [rejected.id, 'REJECTED'],
+    ] as const) {
+      const before = await allLogsCount(id);
+      const res = await as(app, cntt)
+        .post(`/api/admin/honors/applications/${id}/faculty-review`)
+        .send({ result: 'RECOMMEND_APPROVE', note: 'Thử rà soát' })
+        .expect(409);
+      expect(res.body.code).toBe('APPLICATION_NOT_REVIEWABLE');
+      const [row] = await ds.query('SELECT status FROM honor_applications WHERE id = ?', [id]);
+      expect(row.status).toBe(expectedStatus);
+      expect(await allLogsCount(id)).toBe(before);
+    }
+  });
+
+  it('duong di: con tieu chi NEEDS_INFO -> Khoa ra soat RECOMMEND_APPROVE -> Doan truong chot APPROVED bi tu choi 409', async () => {
+    const { id } = await createApp({ mssv: '24211TM3030' });
+
+    await as(app, cntt).post(`/api/admin/honors/applications/${id}/criteria/${cHard}/review`).send({ status: 'PASSED' }).expect(200);
+    await as(app, cntt).post(`/api/admin/honors/applications/${id}/criteria/${cSoft}/review`).send({ status: 'NEEDS_INFO', reviewNote: 'Thiếu xác nhận' }).expect(200);
+
+    // Khoa ra soat van chuyen duoc sang FACULTY_REVIEWED
+    const facRes = await as(app, cntt)
+      .post(`/api/admin/honors/applications/${id}/faculty-review`)
+      .send({ result: 'RECOMMEND_APPROVE', note: 'Khoa đề xuất' })
+      .expect(200);
+    expect(facRes.body.status).toBe('FACULTY_REVIEWED');
+
+    // Doan truong chot APPROVED phai bi chan 409 vi van con tieu chi NEEDS_INFO
+    const before = await allLogsCount(id);
+    const decideRes = await as(app, admin)
+      .post(`/api/admin/honors/applications/${id}/decide`)
+      .send({ decision: 'APPROVED' })
+      .expect(409);
+    expect(decideRes.body.code).toBe('CRITERION_NEEDS_INFO');
+    const [row] = await ds.query('SELECT status FROM honor_applications WHERE id = ?', [id]);
+    expect(row.status).toBe('FACULTY_REVIEWED');
+    expect(await allLogsCount(id)).toBe(before);
+  });
+
+  it('cong sinh vien chan 409 (upsert, upload, replace, delete) khi ho so da APPROVED hoac REJECTED', async () => {
+    for (const [mssv, decision] of [
+      ['24211TM3041', 'APPROVED'],
+      ['24211TM3042', 'REJECTED'],
+    ] as const) {
+      const { id, accessCode } = await createApp({ mssv });
+      // SV tai 1 anh luc ho so con SUBMITTED (cSoft van PENDING)
+      const up = await request(app.getHttpServer())
+        .post(`/api/public/honors/applications/${id}/criteria/${cSoft}/evidence`)
+        .field('mssv', mssv)
+        .field('accessCode', accessCode)
+        .attach('file', VALID_PNG, 'mc.png')
+        .expect(201);
+      const evId = up.body.id as string;
+
+      if (decision === 'APPROVED') {
+        await as(app, cntt).post(`/api/admin/honors/applications/${id}/criteria/${cHard}/review`).send({ status: 'PASSED' }).expect(200);
+      }
+      await as(app, admin)
+        .post(`/api/admin/honors/applications/${id}/decide`)
+        .send({ decision, ...(decision === 'REJECTED' ? { note: 'Chưa đạt' } : {}) })
+        .expect(200);
+
+      // 1. upsertCriterionEntry
+      const rUpsert = await request(app.getHttpServer())
+        .patch(`/api/public/honors/applications/${id}/criteria/${cSoft}`)
+        .send({ mssv, accessCode, content: 'Sửa lén', achievedPeriod: 'HK1', confirmingUnit: 'Khoa' })
+        .expect(409);
+      expect(rUpsert.body.code).toBe('APPLICATION_FINALIZED');
+
+      // 2. uploadEvidence
+      const rUpload = await request(app.getHttpServer())
+        .post(`/api/public/honors/applications/${id}/criteria/${cSoft}/evidence`)
+        .field('mssv', mssv)
+        .field('accessCode', accessCode)
+        .attach('file', VALID_PNG, 'new.png')
+        .expect(409);
+      expect(rUpload.body.code).toBe('APPLICATION_FINALIZED');
+
+      // 3. replaceEvidence
+      const rReplace = await request(app.getHttpServer())
+        .post(`/api/public/honors/evidence/${evId}/replace`)
+        .field('mssv', mssv)
+        .field('accessCode', accessCode)
+        .attach('file', VALID_PNG, 'rep.png')
+        .expect(409);
+      expect(rReplace.body.code).toBe('APPLICATION_FINALIZED');
+
+      // 4. deleteEvidence
+      const rDel = await request(app.getHttpServer())
+        .delete(`/api/public/honors/evidence/${evId}`)
+        .send({ mssv, accessCode })
+        .expect(409);
+      expect(rDel.body.code).toBe('APPLICATION_FINALIZED');
     }
   });
 });

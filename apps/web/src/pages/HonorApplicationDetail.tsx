@@ -111,6 +111,11 @@ export function HonorApplicationDetail() {
   }
 
   const locked = app.isLocked;
+  const isFinal = app.status === 'APPROVED' || app.status === 'REJECTED';
+  const canReview = !locked && !isFinal && app.status !== 'DRAFT';
+  const canDecide = isSchool && canReview;
+  const hasNeedsInfoCriterion = app.criteria.some((c) => c.entry?.reviewStatus === 'NEEDS_INFO');
+  const blockApprove = app.status === 'NEEDS_INFO' || hasNeedsInfoCriterion;
   const hardFails = missingHardCriteria(app);
   const hardTotal = app.criteria.filter((c) => c.isHard).length;
   const hardPassed = hardTotal - hardFails.length;
@@ -119,7 +124,6 @@ export function HonorApplicationDetail() {
   const ref = app.studentReference;
 
   // Stepper 4 buoc khop 6 trang thai M1: DRAFT -> SUBMITTED -> FACULTY_REVIEWED / NEEDS_INFO -> APPROVED / REJECTED
-  const isFinal = app.status === 'APPROVED' || app.status === 'REJECTED';
   const stepDone1 = app.status !== 'DRAFT' && app.status !== 'SUBMITTED';
   const stepDone2 = app.status === 'FACULTY_REVIEWED' || isFinal;
   const stepDone3 = isFinal;
@@ -166,12 +170,12 @@ export function HonorApplicationDetail() {
           <button type="button" className="btn" onClick={() => copyText(supplementUrl, 'link bổ sung hồ sơ')}>
             Sao chép link bổ sung
           </button>
-          {!locked && (
+          {canReview && (
             <button type="button" className="btn" onClick={() => setDlg('faculty')}>
               Khoa rà soát
             </button>
           )}
-          {isSchool && !locked && (
+          {canDecide && (
             <button type="button" className="btn primary" onClick={() => setDlg('decide')}>
               Đoàn trường chốt
             </button>
@@ -222,6 +226,7 @@ export function HonorApplicationDetail() {
                 appId={app.id}
                 criterion={c}
                 locked={locked}
+                canReview={canReview}
                 parentBusy={busy}
                 onUpdated={(updated) => { setApp(updated); setError(''); }}
                 onReload={load}
@@ -393,6 +398,7 @@ export function HonorApplicationDetail() {
         <DecideDialog
           initialHighlight={highlightDraft}
           failedHard={hardFails}
+          blockApprove={blockApprove}
           onClose={() => setDlg(null)}
           onSubmit={async (decision, note, honorHighlight) => {
             const updated = await api<DetailDto>('POST', `/admin/honors/applications/${app.id}/decide`, {
@@ -465,6 +471,7 @@ interface CriterionBlockProps {
   appId: string;
   criterion: HonorApplicationCriterionDetail;
   locked: boolean;
+  canReview: boolean;
   parentBusy: boolean;
   onUpdated: (app: DetailDto) => void;
   onReload: () => Promise<void>;
@@ -474,7 +481,7 @@ interface CriterionBlockProps {
 }
 
 function CriterionBlock({
-  appId, criterion: c, locked, parentBusy, onUpdated, onReload, onError, onPreview, onDeleteEvidence,
+  appId, criterion: c, locked, canReview, parentBusy, onUpdated, onReload, onError, onPreview, onDeleteEvidence,
 }: CriterionBlockProps) {
   const entry = c.entry;
   const [reviewStatus, setReviewStatus] = useState<Exclude<CriterionReviewStatus, 'PENDING'>>(
@@ -670,7 +677,7 @@ function CriterionBlock({
             )}
           </div>
 
-          {!locked ? (
+          {canReview ? (
             <form onSubmit={submitReview} className="honor-review-box">
               <div className="review-pills" role="group" aria-label={`Trạng thái tiêu chí ${tcCode}`}>
                 <button
@@ -836,14 +843,15 @@ function FacultyReviewDialog({
 }
 
 function DecideDialog({
-  initialHighlight, failedHard, onClose, onSubmit,
+  initialHighlight, failedHard, blockApprove, onClose, onSubmit,
 }: {
   initialHighlight: string;
   failedHard: HonorApplicationCriterionDetail[];
+  blockApprove: boolean;
   onClose: () => void;
   onSubmit: (decision: HonorDecision, note: string, honorHighlight: string) => Promise<void>;
 }) {
-  const [decision, setDecision] = useState<HonorDecision>(failedHard.length === 0 ? 'APPROVED' : 'NEEDS_INFO');
+  const [decision, setDecision] = useState<HonorDecision>(!blockApprove && failedHard.length === 0 ? 'APPROVED' : 'NEEDS_INFO');
   const [note, setNote] = useState('');
   const [honorHighlight, setHonorHighlight] = useState(initialHighlight);
   const [error, setError] = useState('');
@@ -852,6 +860,10 @@ function DecideDialog({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (blockApprove && decision === 'APPROVED') {
+      setError('Hồ sơ đang có yêu cầu bổ sung thông tin, chưa thể chốt Đạt.');
+      return;
+    }
     if (needNote && !note.trim()) {
       setError('Cần nhập nhận xét khi kết luận Chưa đạt hoặc Yêu cầu bổ sung.');
       return;
@@ -872,9 +884,21 @@ function DecideDialog({
       <form onSubmit={submit}>
         {error && <div className="error" role="alert">{error}</div>}
         <label className="check">
-          <input type="radio" name="decision" value="APPROVED" checked={decision === 'APPROVED'} onChange={() => setDecision('APPROVED')} />
+          <input
+            type="radio"
+            name="decision"
+            value="APPROVED"
+            checked={decision === 'APPROVED'}
+            disabled={blockApprove}
+            onChange={() => setDecision('APPROVED')}
+          />
           <span>Đạt — Công nhận danh hiệu</span>
         </label>
+        {blockApprove && (
+          <div className="notice" role="status">
+            Hồ sơ đang yêu cầu bổ sung thông tin (hoặc còn tiêu chí cần bổ sung), chưa thể chốt Đạt.
+          </div>
+        )}
         <label className="check">
           <input type="radio" name="decision" value="NEEDS_INFO" checked={decision === 'NEEDS_INFO'} onChange={() => setDecision('NEEDS_INFO')} />
           <span>Bổ sung thông tin — Yêu cầu hoàn thiện</span>

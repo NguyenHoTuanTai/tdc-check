@@ -545,6 +545,7 @@ export class HonorsService {
     const now = opts.now ?? new Date();
     const { app, profile, title } = await this.loadAppAndCriterion(applicationId, criterionId, opts);
     this.assertTitleEditable(title, now, !opts.actor);
+    if (!opts.actor) this.assertStudentAppEditable(app.status);
 
     const existing = await this.ds.getRepository(HonorCriterionEntry).findOne({
       where: { applicationId, criterionId },
@@ -627,6 +628,7 @@ export class HonorsService {
     const now = opts.now ?? new Date();
     const { app, profile, title, criterion } = await this.loadAppAndCriterion(applicationId, criterionId, opts);
     this.assertTitleEditable(title, now, !opts.actor);
+    if (!opts.actor) this.assertStudentAppEditable(app.status);
 
     let entry = await this.ds.getRepository(HonorCriterionEntry).findOne({
       where: { applicationId, criterionId },
@@ -725,6 +727,7 @@ export class HonorsService {
     const now = opts.now ?? new Date();
     const ctx = await this.loadEvidenceWithScope(evidenceId, opts);
     this.assertTitleEditable(ctx.title, now, !opts.actor);
+    if (!opts.actor) this.assertStudentAppEditable(ctx.app.status);
     if (!opts.actor && ctx.entry.reviewStatus !== 'PENDING' && ctx.entry.reviewStatus !== 'NEEDS_INFO') {
       throw Err.conflict('CRITERION_NOT_EDITABLE', 'Tiêu chí này hiện không cho phép thay thế ảnh.');
     }
@@ -804,6 +807,7 @@ export class HonorsService {
     const now = opts.now ?? new Date();
     const ctx = await this.loadEvidenceWithScope(evidenceId, opts);
     this.assertTitleEditable(ctx.title, now, !opts.actor);
+    if (!opts.actor) this.assertStudentAppEditable(ctx.app.status);
     if (!opts.actor && ctx.entry.reviewStatus !== 'PENDING' && ctx.entry.reviewStatus !== 'NEEDS_INFO') {
       throw Err.conflict('CRITERION_NOT_EDITABLE', 'Tiêu chí này hiện không cho phép xóa ảnh.');
     }
@@ -976,13 +980,13 @@ export class HonorsService {
 
   async facultyReview(actor: CurrentUser, applicationId: string, dto: FacultyReviewDto) {
     const now = new Date();
-    const app = await this.ds.getRepository(HonorApplication).findOne({
+    const appMeta = await this.ds.getRepository(HonorApplication).findOne({
       where: { id: applicationId },
       relations: { profile: true, title: true },
     });
-    if (!app || !app.title || !app.profile) throw Err.notFound('hồ sơ tuyên dương');
-    await this.scope.assertCanAccessUnit(actor, app.facultyUnitId);
-    if (app.title.lockedAt) throw Err.conflict('HONOR_LOCKED', 'Danh hiệu đã khóa sổ, không thể rà soát.');
+    if (!appMeta || !appMeta.title || !appMeta.profile) throw Err.notFound('hồ sơ tuyên dương');
+    await this.scope.assertCanAccessUnit(actor, appMeta.facultyUnitId);
+    if (appMeta.title.lockedAt) throw Err.conflict('HONOR_LOCKED', 'Danh hiệu đã khóa sổ, không thể rà soát.');
 
     const nextStatus: HonorApplicationStatus = dto.result === 'NEEDS_INFO' ? 'NEEDS_INFO' : 'FACULTY_REVIEWED';
     const label =
@@ -993,7 +997,21 @@ export class HonorsService {
           : 'Yêu cầu bổ sung thông tin';
     const commentText = dto.note ? `${label}: ${dto.note}` : label;
 
+    let beforeStatus: HonorApplicationStatus = appMeta.status;
     await this.ds.transaction(async (m) => {
+      const lockedApp = await m.findOne(HonorApplication, {
+        where: { id: applicationId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedApp) throw Err.notFound('hồ sơ tuyên dương');
+      if (lockedApp.status === 'DRAFT' || lockedApp.status === 'APPROVED' || lockedApp.status === 'REJECTED') {
+        throw Err.conflict(
+          'APPLICATION_NOT_REVIEWABLE',
+          'Không thể rà soát khi hồ sơ đang ở bản nháp hoặc đã có quyết định cuối.',
+        );
+      }
+      beforeStatus = lockedApp.status;
+
       await m.update(HonorApplication, { id: applicationId }, {
         status: nextStatus,
         reviewedAt: now,
@@ -1005,7 +1023,7 @@ export class HonorsService {
         applicationId,
         criterionId: null,
         actorId: actor.id,
-        fromStatus: app.status,
+        fromStatus: lockedApp.status,
         toStatus: nextStatus,
         comment: commentText.slice(0, 1000),
         createdAt: now,
@@ -1013,17 +1031,17 @@ export class HonorsService {
       const isNeedsInfo = dto.result === 'NEEDS_INFO';
       await this.notify.send(
         m,
-        isNeedsInfo ? await this.notifyFacultyAndAdmins(m, app.facultyUnitId) : await this.notify.admins(m),
+        isNeedsInfo ? await this.notifyFacultyAndAdmins(m, lockedApp.facultyUnitId) : await this.notify.admins(m),
         isNeedsInfo ? '' : actor.id,
         isNeedsInfo ? 'HONOR_NEED_SUPPLEMENT' : 'HONOR_FACULTY_REVIEWED',
-        `Khoa đã rà soát hồ sơ SV ${app.profile!.mssv} (${app.title!.name}): ${label}`,
+        `Khoa đã rà soát hồ sơ SV ${appMeta.profile!.mssv} (${appMeta.title!.name}): ${label}`,
         'honor_application',
         applicationId,
       );
     });
 
     await this.audit.log(actor, 'HONOR_FACULTY_REVIEW', 'honor_application', applicationId, {
-      before: { status: app.status },
+      before: { status: beforeStatus },
       after: { result: dto.result, status: nextStatus, note: dto.note ?? null },
     });
     return this.getApplicationForAdmin(actor, applicationId);
@@ -1097,6 +1115,13 @@ export class HonorsService {
           m.find(HonorCriterion, { where: { titleId: lockedApp.titleId } }),
           m.find(HonorCriterionEntry, { where: { applicationId } }),
         ]);
+        const hasNeedsInfoEntry = entries.some((e) => e.reviewStatus === 'NEEDS_INFO');
+        if (hasNeedsInfoEntry) {
+          throw Err.conflict(
+            'CRITERION_NEEDS_INFO',
+            'Còn tiêu chí đang yêu cầu bổ sung thông tin, không thể chốt Đạt.',
+          );
+        }
         const entriesByCrit = new Map(entries.map((e) => [e.criterionId, e]));
         const failedHard = criteria.filter((c) => {
           if (!c.isHard) return false;
@@ -1210,6 +1235,12 @@ export class HonorsService {
       'honor_application',
       app.id,
     );
+  }
+
+  private assertStudentAppEditable(status: HonorApplicationStatus) {
+    if (status === 'APPROVED' || status === 'REJECTED') {
+      throw Err.conflict('APPLICATION_FINALIZED', 'Hồ sơ đã có quyết định cuối, sinh viên không thể chỉnh sửa.');
+    }
   }
 
   private assertTitleEditable(title: HonorTitle, now: Date, checkWindow: boolean) {
