@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { HonorPdfService, HonorRenderStudent } from '../src/honor-publications/honor-pdf.service';
 import { HonorTemplateConfig } from '../src/honor-templates/honor-template.entity';
 
@@ -11,10 +12,15 @@ const student: HonorRenderStudent = { mssv: '12345', fullName: 'Nguyen Van A', c
 
 describe('Honor product rendering', () => {
   const service = new HonorPdfService();
-  it('exports valid high-resolution PNG and JPEG products', async () => {
-    const png = await service.renderOutput(config, 'PORTRAIT_4_5', [student], 'PNG');
-    const jpg = await service.renderOutput(config, 'PORTRAIT_4_5', [student], 'JPG');
-    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    expect(jpg.subarray(0, 3)).toEqual(Buffer.from([255, 216, 255]));
+
+  it('exports valid PDF output', async () => {
+    const pdf = await service.renderOutput(config, 'PORTRAIT_4_5', [student], 'PDF');
+    expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(100);
+  });
+
+  it('rejects PNG and JPG rendering on the server', async () => {
+    await expect(service.renderOutput(config, 'PORTRAIT_4_5', [student], 'PNG')).rejects.toThrow(BadRequestException);
+    await expect(service.renderOutput(config, 'PORTRAIT_4_5', [student], 'JPG')).rejects.toThrow(BadRequestException);
   });
 });
