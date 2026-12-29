@@ -1,5 +1,5 @@
 export type HonorLayout =
-  "PORTRAIT_4_5" | "SQUARE_1_1" | "LANDSCAPE_16_9" | "A4_PRINT";
+  "PORTRAIT_4_5" | "SQUARE_1_1" | "LANDSCAPE_16_9" | "A4_PRINT" | "PORTRAIT_3_4" | "LANDSCAPE_BANNER";
 export type HonorType =
   "CERTIFICATE" | "AVATAR_FRAME" | "BANNER" | "ROSTER_POSTER";
 export type CanvasBox = {
@@ -28,6 +28,8 @@ export type HonorCanvasTemplate = {
   type: HonorType;
   layout: HonorLayout;
   config: {
+    // true: anh nen da la thiet ke hoan chinh -> chi ve anh chan dung + chu
+    artwork?: boolean;
     font: { family: string };
     colors: { primary: string; text: string; accent: string };
     fields: Record<string, CanvasBox | undefined>;
@@ -46,6 +48,8 @@ const HD_SIZE: Record<HonorLayout, [number, number]> = {
   SQUARE_1_1: [3000, 3000],
   LANDSCAPE_16_9: [3840, 2160],
   A4_PRINT: [2480, 3508],
+  PORTRAIT_3_4: [2400, 3200],
+  LANDSCAPE_BANNER: [2816, 1470],
 };
 
 export function getHonorCanvasSize(layout: HonorLayout): {
@@ -520,6 +524,7 @@ function drawPhoto(
   height: number,
   photo?: CanvasImageSource,
   frameColor = "#c99a32",
+  artwork = false,
 ) {
   if (!box) return;
   const x = box.x * width;
@@ -539,6 +544,7 @@ function drawPhoto(
     ctx.fillRect(x, y, w, h);
   }
   ctx.restore();
+  if (artwork) return;
   ctx.save();
   ctx.strokeStyle = frameColor;
   ctx.lineWidth = Math.max(5, 4 * unit);
@@ -622,6 +628,7 @@ function drawStudent(
   photo?: CanvasImageSource,
 ) {
   const f = template.config.fields;
+  const artwork = template.config.artwork === true;
   drawPhoto(
     ctx,
     f.studentPhoto,
@@ -629,9 +636,10 @@ function drawStudent(
     height,
     photo,
     template.config.colors.accent,
+    artwork,
   );
   let awardBox = f.awardTitle;
-  if (template.type === "CERTIFICATE" && f.awardTitle) {
+  if (!artwork && template.type === "CERTIFICATE" && f.awardTitle) {
     drawRibbon(
       ctx,
       f.awardTitle,
@@ -655,7 +663,7 @@ function drawStudent(
     height,
     template.config.colors.accent,
     true,
-    template.type === "CERTIFICATE",
+    !artwork && template.type === "CERTIFICATE",
   );
   drawText(
     ctx,
@@ -822,7 +830,7 @@ export async function renderHonorCanvas(
   if (options.background)
     coverImage(ctx, options.background, 0, 0, width, height);
   else drawDecoration(ctx, template, width, height);
-  if (options.logo)
+  if (options.logo && !(options.background && template.config.artwork))
     containImage(
       ctx,
       options.logo,

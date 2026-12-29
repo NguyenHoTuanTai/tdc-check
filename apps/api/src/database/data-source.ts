@@ -50,6 +50,7 @@ import { AddHonorStudentProfiles1795000000000 } from './migrations/1795000000000
 import { AddHonorPublicationPhotos1795100000000 } from './migrations/1795100000000-add-honor-publication-photos';
 import { IntegrateHonorsFoundation1795200000000 } from './migrations/1795200000000-integrate-honors-foundation';
 import { AddHonorPublicationArtifacts1795300000000 } from './migrations/1795300000000-add-honor-publication-artifacts';
+import { SeedHonorArtworkTemplates1795400000000 } from './migrations/1795400000000-seed-honor-artwork-templates';
 
 export const ENTITIES = [
   Unit, AdminUser, RefreshToken, SystemSetting, AuditLog, Event, EventQrToken, EventFacultyView,
@@ -63,7 +64,7 @@ export const MIGRATIONS = [
   AddAttendance1793600000000, AddAppeals1793700000000, AddActivities1793800000000, StudentProfileLock1793900000000,
   HonorEvidenceRetentionSetting1794050000000,
   AddHonorTemplates1794800000000, AddHonorPublications1794900000000, AddHonorStudentProfiles1795000000000, AddHonorPublicationPhotos1795100000000,
-  IntegrateHonorsFoundation1795200000000, AddHonorPublicationArtifacts1795300000000,
+  IntegrateHonorsFoundation1795200000000, AddHonorPublicationArtifacts1795300000000, SeedHonorArtworkTemplates1795400000000,
 ];
 
 export function buildDbOptions(env: AppEnv): DataSourceOptions {

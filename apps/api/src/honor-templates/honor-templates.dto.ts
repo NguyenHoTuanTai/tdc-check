@@ -117,6 +117,7 @@ export class TemplateConfigDto {
   @RequiredObject() @Type(() => ColorsDto) colors: ColorsDto;
   @RequiredObject() @Type(() => FieldsDto) fields: FieldsDto;
   @RequiredObject() @Type(() => SignatureDto) signature: SignatureDto;
+  @IsOptional() @IsBoolean() artwork?: boolean;
 }
 
 const nameRule = { message: 'Tên mẫu phải từ 3 đến 150 ký tự' };

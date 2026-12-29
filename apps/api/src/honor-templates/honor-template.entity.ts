@@ -27,6 +27,8 @@ export interface HonorTemplateConfig {
     academicYear?: TemplateTextField;
     studentPhoto?: TemplatePhotoField;
   };
+  // true: anh nen la thiet ke hoan chinh (da co khung, ruy bang, logo) -> chi ve anh chan dung + chu len tren
+  artwork?: boolean;
   signature: { enabled: boolean; label?: string; signerName?: string; signerTitle?: string; box?: TemplateBox };
 }
 

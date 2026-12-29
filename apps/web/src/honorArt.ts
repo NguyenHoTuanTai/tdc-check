@@ -1,6 +1,6 @@
 // Ve mau vinh danh thanh SVG (khong dung thu vien). Cung mot ham dung cho xem truoc tren web va, sau nay, xuat PNG / PDF.
 // Trang tri (khung, vong tron, ruy bang) ve san trong SVG; neu mau co anh nen tuy chinh thi chi ve anh nen + chu + anh chan dung.
-export type HonorLayout = 'PORTRAIT_4_5' | 'SQUARE_1_1' | 'LANDSCAPE_16_9' | 'A4_PRINT';
+export type HonorLayout = 'PORTRAIT_4_5' | 'SQUARE_1_1' | 'LANDSCAPE_16_9' | 'A4_PRINT' | 'PORTRAIT_3_4' | 'LANDSCAPE_BANNER';
 export type HonorTheme = 'BLUE' | 'RED' | 'TEAL';
 export type HonorType = 'CERTIFICATE' | 'AVATAR_FRAME' | 'BANNER' | 'ROSTER_POSTER';
 
@@ -13,6 +13,7 @@ export interface HonorConfig {
     awardTitle: HonorTextField; fullName: HonorTextField; className: HonorTextField; faculty: HonorTextField; achievementContent: HonorTextField;
     mssv?: HonorTextField; academicYear?: HonorTextField; studentPhoto?: HonorPhotoField;
   };
+  artwork?: boolean;
   signature: { enabled: boolean; label?: string; signerName?: string; signerTitle?: string; box?: { x: number; y: number; w: number; h: number } };
 }
 export interface HonorData {
@@ -25,6 +26,8 @@ export const LAYOUT_SIZE: Record<HonorLayout, { w: number; h: number }> = {
   SQUARE_1_1: { w: 1080, h: 1080 },
   LANDSCAPE_16_9: { w: 1920, h: 1080 },
   A4_PRINT: { w: 1240, h: 1754 },
+  PORTRAIT_3_4: { w: 1080, h: 1440 },
+  LANDSCAPE_BANNER: { w: 1408, h: 735 },
 };
 
 export const THEMES: Record<HonorTheme, { label: string; primary: string; text: string; accent: string }> = {
@@ -84,7 +87,9 @@ export function specFor(layout: HonorLayout): Spec {
     case 'PORTRAIT_4_5': return PORTRAIT;
     case 'SQUARE_1_1': return scaled(PORTRAIT, 1, 0.8, 0.8);
     case 'A4_PRINT': return scaled(PORTRAIT, 1240 / 1080, 1754 / 1350, 1240 / 1080);
+    case 'PORTRAIT_3_4': return scaled(PORTRAIT, 1, 1440 / 1350, 1);
     case 'LANDSCAPE_16_9': return LANDSCAPE;
+    case 'LANDSCAPE_BANNER': return scaled(LANDSCAPE, 1408 / 1920, 735 / 1080, 735 / 1080);
   }
 }
 
@@ -243,7 +248,7 @@ export function renderCertificateSvg({ layout, type = 'CERTIFICATE', config, dat
   const { primary: p, accent: a } = config.colors;
   const s = specFor(layout);
   const f = config.fields;
-  const land = layout === 'LANDSCAPE_16_9';
+  const land = layout === 'LANDSCAPE_16_9' || layout === 'LANDSCAPE_BANNER';
   const ornament = type === 'CERTIFICATE'
     ? frame(W, H, p, u)
     : type === 'AVATAR_FRAME'

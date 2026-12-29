@@ -7,12 +7,14 @@ export const TEMPLATE_TYPES = [
 ] as const;
 export type HonorTemplateType = (typeof TEMPLATE_TYPES)[number];
 
-// Bo cuc chuan: Chan dung 4:5, Vuong 1:1, Ngang 16:9, A4 in an
+// Bo cuc chuan: Chan dung 4:5, Vuong 1:1, Ngang 16:9, A4 in an; PORTRAIT_3_4 (3:4) va LANDSCAPE_BANNER (~1.92:1) cho 4 mau thiet ke san
 export const TEMPLATE_LAYOUTS = [
   "PORTRAIT_4_5",
   "SQUARE_1_1",
   "LANDSCAPE_16_9",
   "A4_PRINT",
+  "PORTRAIT_3_4",
+  "LANDSCAPE_BANNER",
 ] as const;
 export type HonorTemplateLayout = (typeof TEMPLATE_LAYOUTS)[number];
 

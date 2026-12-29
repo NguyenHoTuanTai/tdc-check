@@ -25,6 +25,9 @@ export async function resetDb(app: INestApplication): Promise<DataSource> {
   const ds = app.get(DataSource);
   await ds.dropDatabase();
   await ds.runMigrations();
+  // 4 mau vinh danh nap san (created_by = 'system') lam lech cac phep dem trong test -> don di, test tu tao du lieu
+  await ds.query("DELETE FROM honor_templates WHERE created_by = 'system'");
+  await ds.query("DELETE FROM honor_files WHERE uploaded_by = 'system'");
   return ds;
 }
 

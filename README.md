@@ -84,6 +84,7 @@ cp .env.example apps/api/.env
 npm run build
 npm run -w apps/api migration:run        # tạo bảng, seed Đoàn trường, các khoa, cấu hình mặc định
 npm run -w apps/api create-admin -- --email ten@tdc.edu.vn --name "Họ tên"
+npm run -w apps/api seed:honors-demo     # nạp hồ sơ và mẫu vinh danh demo (chỉ dùng để test)
 npm run -w apps/api start:dev            # API: http://localhost:3000/api/healthz
 npm run -w apps/web dev                  # Web: http://localhost:5173
 ```

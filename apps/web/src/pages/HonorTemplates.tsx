@@ -104,6 +104,8 @@ const LAYOUTS: Record<HonorLayout, string> = {
   SQUARE_1_1: "Vuông 1:1",
   LANDSCAPE_16_9: "Ngang 16:9",
   A4_PRINT: "A4 in ấn",
+  PORTRAIT_3_4: "Chân dung 3:4",
+  LANDSCAPE_BANNER: "Banner ngang ~1.9:1",
 };
 const TEXT_ROWS: Array<{ key: TextKey; label: string }> = [
   { key: "awardTitle", label: "Danh hiệu" },

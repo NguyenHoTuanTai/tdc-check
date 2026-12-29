@@ -136,6 +136,8 @@ export class HonorPdfService {
       PORTRAIT_4_5: [800, 1000],
       SQUARE_1_1: [1000, 1000],
       LANDSCAPE_16_9: [1200, 675],
+      PORTRAIT_3_4: [810, 1080],
+      LANDSCAPE_BANNER: [1100, 574],
       A4_PRINT: "A4",
     };
     const doc = new PDFDocument({
@@ -184,6 +186,7 @@ export class HonorPdfService {
           align: "center",
           valign: "center",
         });
+      const artwork = !!background && config.artwork === true;
       if (!background && templateType === "CERTIFICATE") {
         const paper = doc
           .radialGradient(
@@ -514,7 +517,7 @@ export class HonorPdfService {
             lineBreak: false,
           });
       };
-      if (templateType === "CERTIFICATE" && config.fields.awardTitle) {
+      if (!artwork && templateType === "CERTIFICATE" && config.fields.awardTitle) {
         const b = config.fields.awardTitle,
           x = b.x * w,
           y = b.y * h,
@@ -578,11 +581,11 @@ export class HonorPdfService {
           valign: "center",
         });
         if (b.shape === "CIRCLE") doc.restore();
-        doc
+        if (!artwork) doc
           .save()
           .lineWidth(Math.max(2, 4 * unit))
           .strokeColor(config.colors.accent);
-        if (b.shape === "CIRCLE")
+        if (!artwork) if (b.shape === "CIRCLE")
           doc
             .circle(
               (b.x + b.w / 2) * w,
@@ -659,7 +662,10 @@ export class HonorPdfService {
             lineBreak: false,
           });
       }
-      doc.image(logoPath, w * 0.065, h * 0.065, { fit: [w * 0.075, h * 0.05] });
+      if (!artwork)
+        doc.image(logoPath, w * 0.065, h * 0.065, {
+          fit: [w * 0.075, h * 0.05],
+        });
     }
     doc.end();
     return done;
