@@ -1917,3 +1917,15 @@ td.mono {
 .code-reveal { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid #b5dec9; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
 .code-reveal .code-val { display: inline-block; font: 700 22px 'JetBrains Mono', monospace; letter-spacing: 0.14em; background: #fff; color: var(--navy); padding: 4px 12px; border-radius: 8px; border: 1px solid #d6deea; margin: 6px 10px 6px 0; }
 
+/* Vinh danh - Tuyen duong: bieu do SVG thuan & khung noi bat */
+.chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.donut-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.donut-legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 180px; }
+.donut-legend li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--divider); font-size: 14px; }
+.donut-legend li:last-child { border-bottom: 0; }
+.donut-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; flex: none; }
+.tab-count { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 10px; font-size: 12px; background: var(--draft-bg); color: var(--muted); }
+.tabs button.on .tab-count { background: var(--tint); color: var(--primary); }
+.highlight-box { background: var(--tint); border-left: 4px solid var(--primary); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.nowrap { white-space: nowrap; }
+

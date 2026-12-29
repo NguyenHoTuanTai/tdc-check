@@ -148,3 +148,10 @@ export function CriterionStatusBadge({ status }: { status: CriterionReviewStatus
   const [label, tone] = CRITERION_REVIEW_STATUS[status as CriterionReviewStatus] ?? [status, 'draft'];
   return <span className={`badge ${tone}`}>{label}</span>;
 }
+
+export const HONOR_STATUS = HONOR_APP_STATUS;
+export const HONOR_CRITERION_STATUS = CRITERION_REVIEW_STATUS;
+
+export function HonorCriterionBadge({ status }: { status: CriterionReviewStatus | string }) {
+  return <CriterionStatusBadge status={status} />;
+}
