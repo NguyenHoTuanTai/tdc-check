@@ -227,296 +227,6 @@ function drawText(
   ctx.restore();
 }
 
-function drawDecoration(
-  ctx: CanvasRenderingContext2D,
-  template: HonorCanvasTemplate,
-  width: number,
-  height: number,
-) {
-  const { primary, accent } = template.config.colors;
-  ctx.save();
-  if (template.type === "CERTIFICATE") {
-    const unit = Math.min(width, height) / 1080;
-    const paper = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.42,
-      0,
-      width * 0.5,
-      height * 0.42,
-      Math.max(width, height) * 0.78,
-    );
-    paper.addColorStop(0, "#ffffff");
-    paper.addColorStop(0.58, "#fcfaf3");
-    paper.addColorStop(1, "#efe4c9");
-    ctx.fillStyle = paper;
-    ctx.fillRect(0, 0, width, height);
-    ctx.globalAlpha = 0.035;
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(1, unit);
-    for (let offset = -height; offset < width; offset += 72 * unit) {
-      ctx.beginPath();
-      ctx.moveTo(offset, 0);
-      ctx.lineTo(offset + height, height);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.14;
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.ellipse(
-      width * 0.04,
-      height * 0.04,
-      width * 0.18,
-      height * 0.13,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(
-      width * 0.96,
-      height * 0.96,
-      width * 0.2,
-      height * 0.14,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(8, 6 * unit);
-    ctx.strokeRect(
-      width * 0.018,
-      height * 0.018,
-      width * 0.964,
-      height * 0.964,
-    );
-    ctx.strokeStyle = primary;
-    ctx.lineWidth = Math.max(3, 2 * unit);
-    ctx.strokeRect(width * 0.035, height * 0.035, width * 0.93, height * 0.93);
-    ctx.strokeStyle = "#fff4d4";
-    ctx.lineWidth = Math.max(1, unit * 0.7);
-    ctx.strokeRect(
-      width * 0.043,
-      height * 0.043,
-      width * 0.914,
-      height * 0.914,
-    );
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(1.5, unit * 1.2);
-    const inset = width * 0.035;
-    const corner = 42 * unit;
-    const right = width - inset;
-    const bottom = height - inset;
-    for (const [x, y, sx, sy] of [
-      [inset, inset, 1, 1],
-      [right, inset, -1, 1],
-      [inset, bottom, 1, -1],
-      [right, bottom, -1, -1],
-    ]) {
-      ctx.beginPath();
-      ctx.moveTo(x, y + sy * corner);
-      ctx.lineTo(x, y);
-      ctx.lineTo(x + sx * corner, y);
-      ctx.moveTo(x + sx * 8 * unit, y + sy * 8 * unit);
-      ctx.lineTo(x + sx * 24 * unit, y + sy * 24 * unit);
-      ctx.stroke();
-    }
-    ctx.fillStyle = primary;
-    ctx.fillRect(width * 0.04, height * 0.04, width * 0.92, height * 0.105);
-    ctx.fillStyle = accent;
-    ctx.fillRect(width * 0.04, height * 0.137, width * 0.92, height * 0.009);
-    const portrait = template.config.fields.studentPhoto;
-    if (portrait) {
-      const cx = (portrait.x + portrait.w / 2) * width;
-      const cy = (portrait.y + portrait.h / 2) * height;
-      const radius = Math.max(portrait.w * width, portrait.h * height) / 2;
-      ctx.strokeStyle = accent;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = Math.max(1, 1.2 * unit);
-      for (let ray = 0; ray < 32; ray++) {
-        const angle = (Math.PI * 2 * ray) / 32;
-        ctx.beginPath();
-        ctx.moveTo(
-          cx + Math.cos(angle) * radius * 1.06,
-          cy + Math.sin(angle) * radius * 1.06,
-        );
-        ctx.lineTo(
-          cx + Math.cos(angle) * radius * 1.2,
-          cy + Math.sin(angle) * radius * 1.2,
-        );
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 0.55;
-      for (const factor of [1.04, 1.1, 1.15]) {
-        ctx.beginPath();
-        ctx.ellipse(
-          cx,
-          cy,
-          radius * factor,
-          radius * factor,
-          0,
-          0,
-          Math.PI * 2,
-        );
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = accent;
-    for (const [x, y] of [
-      [0.052, 0.052],
-      [0.932, 0.052],
-      [0.052, 0.105],
-      [0.932, 0.105],
-    ]) {
-      ctx.fillRect(width * x, height * y, width * 0.016, height * 0.016);
-      ctx.fillRect(width * x, height * y, width * 0.038, height * 0.004);
-      ctx.fillRect(width * x, height * y, width * 0.004, height * 0.038);
-    }
-    const medalX = width * 0.9,
-      medalY = height * 0.091,
-      medalR = Math.min(width, height) * 0.034;
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.ellipse(medalX, medalY, medalR, medalR, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#fff8e7";
-    ctx.beginPath();
-    ctx.ellipse(
-      medalX,
-      medalY,
-      medalR * 0.77,
-      medalR * 0.77,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.fillStyle = primary;
-    ctx.beginPath();
-    ctx.ellipse(
-      medalX,
-      medalY,
-      medalR * 0.59,
-      medalR * 0.59,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.ellipse(
-      medalX,
-      medalY,
-      medalR * 0.18,
-      medalR * 0.18,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.fillRect(
-      medalX - medalR * 0.52,
-      medalY + medalR * 0.68,
-      medalR * 0.42,
-      medalR * 0.9,
-    );
-    ctx.fillRect(
-      medalX + medalR * 0.1,
-      medalY + medalR * 0.68,
-      medalR * 0.42,
-      medalR * 0.9,
-    );
-    ctx.font = `700 ${Math.max(22, height * 0.032)}px \"Open Sans\", sans-serif`;
-    const titleGradient =
-      typeof ctx.createLinearGradient === "function"
-        ? ctx.createLinearGradient(0, height * 0.055, 0, height * 0.11)
-        : null;
-    titleGradient?.addColorStop(0, "#fff0a8");
-    titleGradient?.addColorStop(0.48, "#d9ad3f");
-    titleGradient?.addColorStop(1, "#fff4c4");
-    ctx.fillStyle = titleGradient ?? "#e5bd55";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("VINH DANH", width * 0.49, height * 0.084, width * 0.58);
-    ctx.font = `400 ${Math.max(10, height * 0.012)}px \"Open Sans\", sans-serif`;
-    const subtitleGradient = ctx.createLinearGradient(
-      0,
-      height * 0.105,
-      0,
-      height * 0.13,
-    );
-    subtitleGradient.addColorStop(0, "#fff0ad");
-    subtitleGradient.addColorStop(0.5, "#d3a638");
-    subtitleGradient.addColorStop(1, "#fff0ad");
-    ctx.fillStyle = subtitleGradient;
-    ctx.fillText(
-      "SINH VIÊN ĐẠT DANH HIỆU",
-      width * 0.49,
-      height * 0.119,
-      width * 0.58,
-    );
-    ctx.fillStyle = accent;
-    ctx.fillRect(width * 0.25, height * 0.375, width * 0.5, height * 0.002);
-    ctx.beginPath();
-    ctx.ellipse(
-      width * 0.25,
-      height * 0.376,
-      width * 0.006,
-      height * 0.006,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(
-      width * 0.75,
-      height * 0.376,
-      width * 0.006,
-      height * 0.006,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-  } else if (template.type === "AVATAR_FRAME") {
-    ctx.strokeStyle = primary;
-    ctx.lineWidth = Math.max(8, 8 * (Math.min(width, height) / 1080));
-    ctx.strokeRect(width * 0.025, height * 0.025, width * 0.95, height * 0.95);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(5, 4 * (Math.min(width, height) / 1080));
-    ctx.strokeRect(width * 0.045, height * 0.045, width * 0.91, height * 0.91);
-    ctx.fillStyle = primary;
-    ctx.fillRect(width * 0.3, height * 0.035, width * 0.4, height * 0.055);
-    ctx.fillStyle = accent;
-    ctx.fillRect(width * 0.34, height * 0.09, width * 0.32, height * 0.008);
-  } else if (template.type === "BANNER") {
-    ctx.fillStyle = primary;
-    ctx.fillRect(0, 0, width * 0.035, height);
-    ctx.fillRect(width * 0.965, 0, width * 0.035, height);
-    ctx.fillStyle = accent;
-    ctx.fillRect(width * 0.035, height * 0.045, width * 0.93, height * 0.014);
-    ctx.fillRect(width * 0.035, height * 0.94, width * 0.93, height * 0.014);
-    ctx.fillStyle = primary;
-    ctx.fillRect(width * 0.035, height * 0.06, width * 0.012, height * 0.88);
-    ctx.fillRect(width * 0.953, height * 0.06, width * 0.012, height * 0.88);
-  } else {
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(6, 5 * (Math.min(width, height) / 1080));
-    ctx.strokeRect(width * 0.025, height * 0.02, width * 0.95, height * 0.96);
-    ctx.fillStyle = primary;
-    ctx.fillRect(width * 0.025, height * 0.02, width * 0.95, height * 0.16);
-    ctx.fillStyle = accent;
-    ctx.fillRect(width * 0.025, height * 0.18, width * 0.95, height * 0.012);
-  }
-  ctx.restore();
-}
-
 function drawPhoto(
   ctx: CanvasRenderingContext2D,
   box: CanvasBox | undefined,
@@ -693,7 +403,8 @@ function drawStudent(
     );
   } else {
     const identity = [
-      student.mssv ? `MSSV: ${student.mssv}` : "",
+      // Mẫu dựng sẵn: không in MSSV (tránh lộ khi đăng công khai), dòng danh hiệu đã có trên ruy băng.
+      !artwork && student.mssv ? `MSSV: ${student.mssv}` : "",
       student.className ? `Lớp: ${student.className}` : "",
     ]
       .filter(Boolean)
@@ -715,14 +426,15 @@ function drawStudent(
     height,
     template.config.colors.text,
   );
-  drawText(
-    ctx,
-    student.achievementContent,
-    f.achievementContent,
-    width,
-    height,
-    template.config.colors.text,
-  );
+  if (!artwork)
+    drawText(
+      ctx,
+      student.achievementContent,
+      f.achievementContent,
+      width,
+      height,
+      template.config.colors.text,
+    );
   drawText(
     ctx,
     student.academicYear ?? "",
@@ -807,7 +519,7 @@ function academicYearLabel(value: string) {
 
 export async function renderHonorCanvas(
   ctx: CanvasRenderingContext2D,
-  template: HonorCanvasTemplate,
+  tpl: HonorCanvasTemplate,
   students: HonorCanvasStudent[],
   options: {
     background?: CanvasImageSource;
@@ -815,6 +527,11 @@ export async function renderHonorCanvas(
     logo?: CanvasImageSource;
   } = {},
 ): Promise<void> {
+  // Cờ artwork chỉ có nghĩa khi có ảnh nền; mất nền thì quay về kiểu vẽ đầy đủ.
+  const template: HonorCanvasTemplate =
+    tpl.config.artwork && !options.background
+      ? { ...tpl, config: { ...tpl.config, artwork: false } }
+      : tpl;
   if (typeof document !== "undefined" && document.fonts) {
     await Promise.all([
       document.fonts.load('400 16px \"Open Sans\"'),
@@ -827,9 +544,9 @@ export async function renderHonorCanvas(
   canvas.height = height;
   ctx.fillStyle = "#fbf8ef";
   ctx.fillRect(0, 0, width, height);
+  // Mọi mẫu đều dựa trên ảnh nền; chưa có ảnh nền thì chỉ có giấy trơn.
   if (options.background)
     coverImage(ctx, options.background, 0, 0, width, height);
-  else drawDecoration(ctx, template, width, height);
   if (options.logo && !(options.background && template.config.artwork))
     containImage(
       ctx,

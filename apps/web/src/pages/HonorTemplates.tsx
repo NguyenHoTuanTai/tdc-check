@@ -16,10 +16,8 @@ import {
   HonorLayout,
   HonorPhotoField,
   HonorTextField,
-  HonorTheme,
-  presetConfig,
+  blankConfig,
   SAMPLE,
-  THEMES,
 } from "../honorArt";
 import {
   getHonorCanvasSize,
@@ -78,19 +76,6 @@ function normalizeConfig(config: HonorConfig): HonorConfig {
     next.signature.box ?? { x: 0.25, y: 0.89, w: 0.5, h: 0.07 },
   );
   return next;
-}
-
-function themeFor(config?: HonorConfig): HonorTheme {
-  if (!config) return "BLUE";
-  return (
-    (Object.keys(THEMES) as HonorTheme[]).find(
-      (key) =>
-        config.colors.primary.toLowerCase() ===
-          THEMES[key].primary.toLowerCase() &&
-        config.colors.text.toLowerCase() === THEMES[key].text.toLowerCase() &&
-        config.colors.accent.toLowerCase() === THEMES[key].accent.toLowerCase(),
-    ) ?? "BLUE"
-  );
 }
 
 const TYPES: Record<TType, string> = {
@@ -153,10 +138,13 @@ export function HonorTemplates() {
     if (data && page > lastPage) setPage(lastPage);
   }, [data, page]);
 
+  const baseOptions = (data?.items ?? []).filter((t) => t.hasBackground);
+
   if (editing) {
     return (
       <TemplateEditor
         initial={editing === "new" ? null : editing}
+        baseOptions={baseOptions}
         onClose={() => {
           setEditing(null);
           load();
@@ -253,33 +241,68 @@ export function HonorTemplates() {
   );
 }
 
+// Chọn mẫu dựng sẵn làm điểm bắt đầu cho (loại, khổ giấy). Danh sách nhiều sinh viên chỉ lấy mẫu cùng loại.
+function findBase(
+  options: Template[],
+  type: TType,
+  layout: HonorLayout,
+): Template | null {
+  if (type === "ROSTER_POSTER")
+    return options.find((t) => t.type === type && t.layout === layout) ?? null;
+  const singles = options.filter((t) => t.type !== "ROSTER_POSTER");
+  return (
+    singles.find((t) => t.type === type && t.layout === layout) ??
+    singles.find((t) => t.layout === layout) ??
+    null
+  );
+}
+
 function TemplateEditor({
   initial,
+  baseOptions = [],
   onClose,
 }: {
   initial: Template | null;
+  // Tạo mẫu mới: chọn Loại + Bố cục, hệ thống lấy mẫu dựng sẵn khớp làm điểm bắt đầu (ảnh nền + vị trí chữ).
+  baseOptions?: Template[];
   onClose: () => void;
 }) {
+  const first = initial ? null : (baseOptions[0] ?? null);
+  const startType: TType = initial?.type ?? first?.type ?? "CERTIFICATE";
+  const startLayout: HonorLayout =
+    initial?.layout ?? first?.layout ?? "A4_PRINT";
+  const startBase = initial
+    ? null
+    : findBase(baseOptions, startType, startLayout);
+  const startName = initial
+    ? initial.name
+    : startBase
+      ? `${startBase.name} (bản sao)`
+      : "";
+  const startConfig: HonorConfig = initial
+    ? initial.config
+    : startBase
+      ? startBase.config
+      : blankConfig(startLayout);
+  const [base, setBase] = useState<Template | null>(startBase);
+  const autoName = useRef(startName);
   const [saved, setSaved] = useState<Template | null>(initial);
-  const [name, setName] = useState(initial?.name ?? "");
-  const [type, setType] = useState<TType>(initial?.type ?? "CERTIFICATE");
-  const [layout, setLayout] = useState<HonorLayout>(
-    initial?.layout ?? "A4_PRINT",
-  );
-  const [status, setStatus] = useState<TStatus>(initial?.status ?? "ACTIVE");
-  const [theme, setTheme] = useState<HonorTheme>(() =>
-    themeFor(initial?.config),
+  const [name, setName] = useState(startName);
+  const [type, setType] = useState<TType>(startType);
+  const [layout, setLayout] = useState<HonorLayout>(startLayout);
+  const [status, setStatus] = useState<TStatus>(
+    initial ? initial.status : "DRAFT",
   );
   const [config, setConfig] = useState<HonorConfig>(
-    initial?.config ?? presetConfig("A4_PRINT", "BLUE"),
+    structuredClone(startConfig),
   );
   const initialDraft = useRef(
     JSON.stringify({
-      name: initial?.name ?? "",
-      type: initial?.type ?? "CERTIFICATE",
-      layout: initial?.layout ?? "A4_PRINT",
-      status: initial?.status ?? "ACTIVE",
-      config: initial?.config ?? presetConfig("A4_PRINT", "BLUE"),
+      name: startName,
+      type: startType,
+      layout: startLayout,
+      status: initial ? initial.status : "DRAFT",
+      config: startConfig,
     }),
   );
   const [leavePrompt, setLeavePrompt] = useState(false);
@@ -298,6 +321,9 @@ function TemplateEditor({
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const draft = { name, type, layout, status, config };
+  // Mẫu dựng sẵn: tỉ lệ khổ giấy phải khớp ảnh nền, chỉ mở khoá khi chọn ảnh nền khác.
+  const layoutLocked =
+    saved !== null && config.artwork === true && backgroundFile === null;
   const dirty =
     JSON.stringify(draft) !== initialDraft.current ||
     backgroundFile !== null ||
@@ -313,8 +339,9 @@ function TemplateEditor({
     let current = true;
     let objectUrl: string | null = null;
     setBgUrl(null);
-    if (saved?.hasBackground) {
-      fetchBlobUrl(`/admin/honor-templates/${saved.id}/background`)
+    const bgOwner = saved ?? base;
+    if (bgOwner?.hasBackground) {
+      fetchBlobUrl(`/admin/honor-templates/${bgOwner.id}/background`)
         .then((url) => {
           if (!current) {
             URL.revokeObjectURL(url);
@@ -331,7 +358,7 @@ function TemplateEditor({
       current = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [saved?.id, saved?.hasBackground, backgroundVersion]);
+  }, [saved?.id, saved?.hasBackground, base?.id, backgroundVersion]);
   useEffect(
     () => () => {
       if (photoUrl) URL.revokeObjectURL(photoUrl);
@@ -380,14 +407,21 @@ function TemplateEditor({
     );
 
   // Chọn khổ giấy hoặc giao diện luôn áp dụng lại bộ preset tương ứng để preview đồng bộ.
-  function pick(nextLayout: HonorLayout, nextTheme: HonorTheme) {
+  // Đổi khổ giấy không đặt lại vị trí: người dùng tự chỉnh bảng vị trí bên dưới.
+  // Tạo mới: đổi Loại/Bố cục thì lấy lại mẫu dựng sẵn khớp (hoặc giấy trơn nếu chưa có). Mẫu đã lưu: chỉ đổi nhãn.
+  function restart(nextType: TType, nextLayout: HonorLayout) {
+    setType(nextType);
     setLayout(nextLayout);
-    setTheme(nextTheme);
-    setConfig(presetConfig(nextLayout, nextTheme));
+    if (saved) return;
+    const b = findBase(baseOptions, nextType, nextLayout);
+    setBase(b);
+    setConfig(structuredClone(b ? b.config : blankConfig(nextLayout)));
+    const nextName = b ? `${b.name} (bản sao)` : "";
+    if (name === autoName.current) setName(nextName);
+    autoName.current = nextName;
   }
-  function applyPreset() {
-    setConfig(presetConfig(layout, theme));
-    setOk("Đã áp dụng bố cục chuẩn. Nhớ bấm Lưu để cập nhật mẫu.");
+  function pick(nextLayout: HonorLayout) {
+    restart(type, nextLayout);
   }
 
   async function save(e: FormEvent): Promise<boolean> {
@@ -412,6 +446,30 @@ function TemplateEditor({
           )
         : await api<Template>("POST", "/admin/honor-templates", body);
       let updated = t;
+      if (
+        !saved &&
+        base?.hasBackground &&
+        !backgroundFile &&
+        !removeBackground
+      ) {
+        if (!bgUrl)
+          throw new ApiError(
+            0,
+            "BACKGROUND_NOT_READY",
+            "Ảnh nền của mẫu gốc chưa tải xong, thử lại sau giây lát.",
+          );
+        const blob = await (await fetch(bgUrl)).blob();
+        updated = await uploadFile<Template>(
+          `/admin/honor-templates/${t.id}/background`,
+          new File(
+            [blob],
+            `${t.id}.${blob.type === "image/png" ? "png" : "jpg"}`,
+            {
+              type: blob.type,
+            },
+          ),
+        );
+      }
       if (removeBackground && !backgroundFile && t.hasBackground) {
         await api("DELETE", `/admin/honor-templates/${t.id}/background`);
         updated = { ...t, hasBackground: false };
@@ -440,7 +498,7 @@ function TemplateEditor({
       setOk(
         saved
           ? "Đã lưu thay đổi."
-          : "Đã tạo mẫu. Bạn có thể tải ảnh nền ở bên dưới.",
+          : "Đã tạo mẫu từ mẫu gốc. Bạn có thể đổi ảnh nền hoặc chỉnh vị trí chữ.",
       );
       return true;
     } catch (err) {
@@ -543,42 +601,54 @@ function TemplateEditor({
               onChange={(e) => setName(e.target.value)}
             />
           </label>
+          {layoutLocked && (
+            <p className="sub" style={{ marginTop: 0 }}>
+              Khổ giấy của mẫu dựng sẵn gắn với ảnh nền nên không đổi được. Muốn
+              khổ khác: chọn ảnh nền mới ở phần Ảnh nền, hoặc dùng “+ Tạo mẫu”
+              và chọn Bố cục mong muốn.
+            </p>
+          )}
+          {!saved && (
+            <p className="sub" style={{ marginTop: 0 }}>
+              {base
+                ? `Bắt đầu từ mẫu dựng sẵn “${base.name}” (ảnh nền + vị trí chữ). Đổi Loại hoặc Bố cục để chọn mẫu khác.`
+                : `Chưa có mẫu dựng sẵn cho ${TYPES[type].toLowerCase()} khổ ${LAYOUTS[layout]}. Tạo mẫu xong, hãy tải ảnh nền đúng tỉ lệ khổ này.`}
+            </p>
+          )}
           <div className="grid2">
             <label className="field">
               <span>Loại</span>
               <select
                 value={type}
-                onChange={(e) => setType(e.target.value as TType)}
+                onChange={(e) => restart(e.target.value as TType, layout)}
               >
-                {Object.entries(TYPES).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                {Object.entries(TYPES)
+                  .filter(
+                    ([k]) =>
+                      !(saved && config.artwork) || k !== "ROSTER_POSTER",
+                  )
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
               </select>
             </label>
             <label className="field">
               <span>Bố cục</span>
               <select
                 value={layout}
-                onChange={(e) => pick(e.target.value as HonorLayout, theme)}
+                disabled={layoutLocked}
+                title={
+                  layoutLocked
+                    ? "Khổ giấy gắn với ảnh nền. Đổi ảnh nền để chọn khổ khác."
+                    : undefined
+                }
+                onChange={(e) => pick(e.target.value as HonorLayout)}
               >
                 {Object.entries(LAYOUTS).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Giao diện (màu)</span>
-              <select
-                value={theme}
-                onChange={(e) => pick(layout, e.target.value as HonorTheme)}
-              >
-                {Object.entries(THEMES).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
                   </option>
                 ))}
               </select>
@@ -594,37 +664,7 @@ function TemplateEditor({
               </select>
             </label>
           </div>
-          <div className="row" style={{ marginBottom: 14 }}>
-            <button type="button" className="btn" onClick={applyPreset}>
-              Áp dụng bố cục + giao diện chuẩn
-            </button>
-            <span className="sub" style={{ margin: 0 }}>
-              Đặt lại vị trí và màu theo mẫu đẹp có sẵn.
-            </span>
-          </div>
           <div className="grid2">
-            {(["primary", "text", "accent"] as const).map((k) => (
-              <label className="field" key={k}>
-                <span>
-                  Màu{" "}
-                  {k === "primary"
-                    ? "chủ đạo"
-                    : k === "text"
-                      ? "chữ"
-                      : "nhấn (vàng)"}
-                </span>
-                <input
-                  type="color"
-                  value={config.colors[k]}
-                  onChange={(e) =>
-                    edit((c) => ({
-                      ...c,
-                      colors: { ...c.colors, [k]: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-            ))}
             <label className="field">
               <span>Font</span>
               <select

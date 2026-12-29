@@ -147,12 +147,14 @@ describe("Honor Canvas HD renderer", () => {
     );
   });
 
-  it("draws the certificate ornament for all four ratios and three palettes", async () => {
+  it("draws text on plain paper (no procedural ornament) for every layout", async () => {
     const layouts = [
       "PORTRAIT_4_5",
       "SQUARE_1_1",
       "LANDSCAPE_16_9",
       "A4_PRINT",
+      "PORTRAIT_3_4",
+      "LANDSCAPE_BANNER",
     ] as const;
     const palettes = [
       { primary: "#153f70", text: "#202020", accent: "#c99a32" },
@@ -235,9 +237,9 @@ describe("Honor Canvas HD renderer", () => {
         ]);
         expect(canvas.width).toBe(getHonorCanvasSize(layout).width);
         expect(canvas.height).toBe(getHonorCanvasSize(layout).height);
-        expect(ctx.strokeRect).toHaveBeenCalledTimes(4);
-        expect(ctx.createRadialGradient).toHaveBeenCalledTimes(1);
-        expect(ctx.createLinearGradient).toHaveBeenCalledTimes(2);
+        // khong con khung vien tu ve (drawDecoration da bo): chi con giay tron + chu
+        expect((ctx.strokeRect as ReturnType<typeof vi.fn>).mock.calls.length).toBeLessThanOrEqual(1);
+        expect(ctx.createRadialGradient).not.toHaveBeenCalled();
         expect(ctx.fillText).toHaveBeenCalled();
       }
   });

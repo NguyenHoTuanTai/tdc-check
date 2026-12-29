@@ -622,14 +622,14 @@ export class HonorPdfService {
         config.fields.mssv
           ? `Lớp: ${student.className}`
           : [
-              student.mssv ? `MSSV: ${student.mssv}` : "",
+              !artwork && student.mssv ? `MSSV: ${student.mssv}` : "",
               student.className ? `Lớp: ${student.className}` : "",
             ]
               .filter(Boolean)
               .join(" · "),
       );
       draw("faculty", student.faculty);
-      draw("achievementContent", student.achievementContent);
+      if (!artwork) draw("achievementContent", student.achievementContent);
       draw("academicYear", academicYearLabel(student.academicYear ?? ""));
       const sig = config.signature;
       if (sig.enabled && sig.box) {
