@@ -13,6 +13,7 @@ ENV NODE_ENV=production
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 # chi cai thu vien chay that, khong co cong cu dev
 RUN npm ci --omit=dev && npm cache clean --force \
     # [BM] go npm/npx/corepack khoi image chay: container chi can `node`, con cac goi di kem npm
