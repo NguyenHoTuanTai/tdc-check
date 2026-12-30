@@ -91,6 +91,8 @@ export function Layout() {
         >
           Hồ sơ tuyên dương
         </NavLink>
+        <NavLink to="/tuyen-duong/tong-hop">Tổng hợp kết quả</NavLink>
+        <NavLink to="/tuyen-duong/thong-ke">Thống kê tuyên dương</NavLink>
         {user.role === 'SCHOOL_ADMIN' && (
           <>
             <div className="group">Hệ thống</div>

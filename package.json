@@ -12,6 +12,8 @@
     "test:web": "npm run -w apps/web test"
   },
   "overrides": {
-    "multer": "2.5.0"
+    "multer": "2.5.0",
+    "unzipper": "0.12.5",
+    "mysql2": "3.25.0"
   }
 }

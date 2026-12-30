@@ -34,6 +34,8 @@ const EventForm = lazy(() => import('./pages/EventForm').then((m) => ({ default:
 const Events = lazy(() => import('./pages/Events').then((m) => ({ default: m.Events })));
 const HonorApplicationDetail = lazy(() => import('./pages/HonorApplicationDetail').then((m) => ({ default: m.HonorApplicationDetail })));
 const HonorApplications = lazy(() => import('./pages/HonorApplications').then((m) => ({ default: m.HonorApplications })));
+const HonorResultsSummary = lazy(() => import('./pages/HonorResultsSummary').then((m) => ({ default: m.HonorResultsSummary })));
+const HonorStats = lazy(() => import('./pages/HonorStats').then((m) => ({ default: m.HonorStats })));
 const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })));
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
 const Review = lazy(() => import('./pages/Review').then((m) => ({ default: m.Review })));
@@ -72,6 +74,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/hoat-dong/:id" element={<ActivityDetail />} />
             <Route path="/hoat-dong/:id/sua" element={<ActivityForm />} />
             <Route path="/tuyen-duong" element={<HonorApplications />} />
+            <Route path="/tuyen-duong/tong-hop" element={<HonorResultsSummary />} />
+            <Route path="/tuyen-duong/thong-ke" element={<HonorStats />} />
             <Route path="/tuyen-duong/ho-so/:id" element={<HonorApplicationDetail />} />
             <Route path="/thong-bao" element={<Notifications />} />
             <Route path="/khieu-nai" element={<Appeals />} />
